@@ -1,0 +1,1466 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Monitoring Stuck >48 Hours By EHA Tamalanrea DC</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&family=Roboto:wght@400;500;700&display=swap">
+  <link rel="stylesheet" href="material.css">
+  <script src="config.js"></script>
+  <script src="api.js"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans">
+
+  <!-- Header -->
+  <header class="bg-slate-900 text-white shadow-md">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex justify-between items-center">
+      <div>
+        <h1 class="text-xl font-bold"><i class="fa-solid fa-boxes-stacked mr-2 text-blue-400"></i>Monitoring Stuck >48 Hours By EHA Tamalanrea DC</h1>
+        <p class="text-xs text-slate-300">Tracking Status Resi, Aging Analysis, Pivot &amp; Daily Snapshot Diff</p>
+      </div>
+      <button type="button" onclick="loadDashboard()" class="bg-slate-700 hover:bg-slate-600 px-4 py-2 rounded text-sm font-semibold transition">
+        <i class="fa-solid fa-rotate mr-1"></i> Refresh Report
+      </button>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+
+    <!-- Panel Import -->
+    <section class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-5">
+      <h2 class="text-base font-bold text-slate-800 flex items-center">
+        <i class="fa-solid fa-file-import text-emerald-600 mr-2 text-lg"></i>Import / Update Data
+      </h2>
+
+      <!-- Tahap 1: Master Excel + Generator Batch -->
+      <div class="border border-dashed border-blue-300 p-4 rounded-lg bg-blue-50/40">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <label class="block text-sm font-bold text-slate-800 mb-0.5">Tahap 1: Upload File Xlsx Stuck &gt;48 Hours</label>
+            <p class="text-xs text-slate-500">Membaca kolom <b>Shipmemt ID</b>, menghapus duplikat, dan membagi per 3.000 ID.</p>
+          </div>
+          <input type="file" id="fileMaster" accept=".xlsx, .xls" onchange="handleMasterSelect()" class="block text-sm text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer">
+        </div>
+
+        <div id="batchContainer" class="hidden mt-4 pt-4 border-t border-blue-200">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-blue-900">
+              <i class="fa-solid fa-layer-group mr-1.5"></i>Daftar Batch Shipment ID (Siap Copy)
+            </h3>
+            <span id="batchMetaInfo" class="text-xs font-semibold text-blue-800 bg-blue-100 px-2.5 py-1 rounded-full"></span>
+          </div>
+          <div id="batchCards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+        </div>
+      </div>
+
+      <!-- Tahap 2: Multi-File CSV Status -->
+      <div class="border border-dashed border-emerald-300 p-4 rounded-lg bg-emerald-50/40">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <label class="block text-sm font-bold text-slate-800 mb-0.5">Tahap 2: Upload Data Update Status Facility (.csv)</label>
+            <p class="text-xs text-slate-500">Pilih <b>beberapa file CSV sekaligus</b> (pemisah koma <code>,</code>, struktur sama, ukuran file tidak dibatasi aplikasi).</p>
+            <p id="statusFileCount" class="text-xs text-emerald-700 font-semibold mt-1 hidden"></p>
+          </div>
+          <input type="file" id="fileStatus" accept=".csv,text/csv" multiple onchange="checkFiles()" class="block text-sm text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-emerald-600 file:text-white hover:file:bg-emerald-700 cursor-pointer">
+        </div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-slate-100">
+        <div id="uploadMessage" class="text-sm font-medium hidden"></div>
+        <button id="btnProcess" type="button" onclick="processAllFiles()" disabled class="w-full sm:w-auto ml-auto bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white px-6 py-2.5 rounded-lg text-sm font-bold shadow transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-play"></i> Proses &amp; Update Data
+        </button>
+      </div>
+    </section>
+
+    <!-- Loading -->
+    <div id="loading" class="text-center py-10 hidden">
+      <i class="fa-solid fa-circle-notch fa-spin text-4xl text-blue-600"></i>
+      <p class="mt-3 text-slate-600 font-semibold">Menggabungkan file, menghitung aging &amp; menyusun pivot...</p>
+    </div>
+
+    <!-- Dashboard -->
+    <div id="dashboardSection" class="hidden space-y-6">
+
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-slate-800">
+          <p class="text-xs uppercase tracking-wider text-slate-500 font-bold">Total Resi Stuck &gt;48 Hours</p>
+          <p id="kpiTotal" class="text-3xl font-extrabold text-slate-800 mt-1">0</p>
+        </div>
+        <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-emerald-500">
+          <p class="text-xs uppercase tracking-wider text-slate-500 font-bold">Total Resi yg dibatch</p>
+          <p id="kpiMatched" class="text-3xl font-extrabold text-emerald-600 mt-1">0</p>
+        </div>
+        <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-rose-500">
+          <p class="text-xs uppercase tracking-wider text-slate-500 font-bold">TIdak ada didata batch</p>
+          <p id="kpiUnmatched" class="text-3xl font-extrabold text-rose-600 mt-1">0</p>
+        </div>
+      </div>
+
+      <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+        <h3 class="text-base font-bold text-slate-800 mb-3">Pivot Last Status Setelah Batch</h3>
+        <div class="overflow-x-auto border border-slate-200 rounded-lg">
+          <table class="w-full text-sm">
+            <thead class="bg-slate-800"><tr><th class="px-3 py-2 text-left">Last Status</th><th class="px-3 py-2 text-right">Jumlah Resi</th><th class="px-3 py-2 text-right">Jumlah Poin</th></tr></thead>
+            <tbody id="pointsBody" class="divide-y divide-slate-100"></tbody>
+            <tfoot id="pointsFoot" class="font-bold"></tfoot>
+          </table>
+        </div>
+      </section>
+
+      <!-- Pivot All Aging + Diagram Pie -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="lg:col-span-2 bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h3 class="text-base font-bold text-slate-800">Data Stuck All Aging Time</h3>
+            <div class="relative" id="dropdownAllWrap">
+              <button type="button" onclick="toggleDropdown('dropdownAllMenu')" class="border border-slate-300 bg-white hover:bg-slate-50 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 flex items-center gap-2">
+                <i class="fa-solid fa-filter text-blue-600"></i>
+                <span id="labelFilterAll">Semua New Status</span>
+                <i class="fa-solid fa-chevron-down text-[10px]"></i>
+              </button>
+              <div id="dropdownAllMenu" class="hidden absolute right-0 mt-1.5 w-72 bg-white border border-slate-200 rounded-xl shadow-lg z-30 p-2">
+                <div class="flex justify-between items-center px-2 py-1 border-b border-slate-100 mb-1 text-[11px]">
+                  <button type="button" onclick="setAllStatusFilter('all', true)" class="text-blue-600 font-semibold hover:underline">Pilih Semua</button>
+                  <button type="button" onclick="setAllStatusFilter('all', false)" class="text-slate-500 hover:underline">Kosongkan</button>
+                </div>
+                <div id="listFilterAll" class="max-h-60 overflow-y-auto space-y-1 text-xs"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto border border-slate-200 rounded-lg">
+            <table class="min-w-full text-xs text-right border-collapse">
+              <thead>
+                <tr class="bg-slate-800 text-white">
+                  <th class="px-3 py-2.5 text-left font-bold">New Status</th>
+                  <th class="px-3 py-2.5 font-bold">&lt; 1 Hari</th>
+                  <th class="px-3 py-2.5 font-bold">1 - 2 Hari</th>
+                  <th class="px-3 py-2.5 font-bold">2 - 5 Hari</th>
+                  <th class="px-3 py-2.5 font-bold">5 - 10 Hari</th>
+                  <th class="px-3 py-2.5 font-bold">&gt; 10 Hari</th>
+                  <th class="px-3 py-2.5 font-bold bg-slate-900">Total</th>
+                </tr>
+              </thead>
+              <tbody id="pivotAllBody" class="divide-y divide-slate-200"></tbody>
+              <tfoot id="pivotAllFoot" class="bg-slate-100 font-extrabold text-slate-900 border-t-2 border-slate-800"></tfoot>
+            </table>
+          </div>
+        </div>
+
+        <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 flex flex-col">
+          <h3 class="text-base font-bold text-slate-800 mb-3">Persentase by New Status</h3>
+          <div class="relative flex-1 min-h-[260px] flex items-center justify-center">
+            <canvas id="statusPieChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pivot > 48 Hours -->
+      <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 class="text-base font-bold text-slate-800">Data Stuck Aging &gt;48 Hours</h3>
+          <div class="relative" id="dropdown72Wrap">
+            <button type="button" onclick="toggleDropdown('dropdown72Menu')" class="border border-slate-300 bg-white hover:bg-slate-50 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 flex items-center gap-2">
+              <i class="fa-solid fa-filter text-rose-600"></i>
+              <span id="labelFilter72">Semua New Status</span>
+              <i class="fa-solid fa-chevron-down text-[10px]"></i>
+            </button>
+            <div id="dropdown72Menu" class="hidden absolute right-0 mt-1.5 w-72 bg-white border border-slate-200 rounded-xl shadow-lg z-30 p-2">
+              <div class="flex justify-between items-center px-2 py-1 border-b border-slate-100 mb-1 text-[11px]">
+                <button type="button" onclick="setAllStatusFilter('72', true)" class="text-rose-700 font-semibold hover:underline">Pilih Semua</button>
+                <button type="button" onclick="setAllStatusFilter('72', false)" class="text-slate-500 hover:underline">Kosongkan</button>
+              </div>
+              <div id="listFilter72" class="max-h-60 overflow-y-auto space-y-1 text-xs"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto border border-slate-200 rounded-lg max-w-4xl">
+          <table class="min-w-full text-xs text-right border-collapse">
+            <thead>
+              <tr class="bg-rose-800 text-white">
+                <th class="px-4 py-2.5 text-left font-bold">New Status</th>
+                <th class="px-4 py-2.5 font-bold">2 - 5 Hari</th>
+                <th class="px-4 py-2.5 font-bold">5 - 10 Hari</th>
+                <th class="px-4 py-2.5 font-bold">&gt; 10 Hari</th>
+                <th class="px-4 py-2.5 font-bold bg-rose-950">Total Keseluruhan</th>
+              </tr>
+            </thead>
+            <tbody id="pivot72Body" class="divide-y divide-slate-200"></tbody>
+            <tfoot id="pivot72Foot" class="bg-rose-50 font-extrabold text-rose-950 border-t-2 border-rose-800"></tfoot>
+          </table>
+        </div>
+      </div>
+
+      <!-- Pivot & Donat Packed -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+          <h3 class="text-base font-bold text-slate-800 mb-3 italic">Stuck Status Packed Inter DC &amp; HUB</h3>
+          <div class="overflow-x-auto max-h-96 overflow-y-auto border border-slate-200 rounded-lg">
+            <table class="min-w-full text-xs text-right border-collapse">
+              <thead class="sticky top-0 bg-slate-700 text-white">
+                <tr>
+                  <th class="px-3 py-2 text-left font-bold">Destination Station</th>
+                  <th class="px-3 py-2 font-bold">&gt; 10 Hari</th>
+                  <th class="px-3 py-2 font-bold">2 - 5 Hari</th>
+                  <th class="px-3 py-2 font-bold">5 - 10 Hari</th>
+                  <th class="px-3 py-2 font-bold bg-slate-900">Total</th>
+                </tr>
+              </thead>
+              <tbody id="pivotPackedInnerBody" class="divide-y divide-slate-200"></tbody>
+              <tfoot id="pivotPackedInnerFoot" class="bg-slate-100 font-extrabold text-slate-900 border-t-2 border-slate-700 sticky bottom-0"></tfoot>
+            </table>
+          </div>
+        </div>
+
+        <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+          <h3 class="text-base font-bold text-slate-800 mb-3 italic">Stuck Status Packed Outer DC</h3>
+          <div class="overflow-x-auto max-h-96 overflow-y-auto border border-slate-200 rounded-lg">
+            <table class="min-w-full text-xs text-right border-collapse">
+              <thead class="sticky top-0 bg-indigo-800 text-white">
+                <tr>
+                  <th class="px-3 py-2 text-left font-bold">Destination Station</th>
+                  <th class="px-3 py-2 font-bold">&gt; 10 Hari</th>
+                  <th class="px-3 py-2 font-bold">2 - 5 Hari</th>
+                  <th class="px-3 py-2 font-bold">5 - 10 Hari</th>
+                  <th class="px-3 py-2 font-bold bg-indigo-950">Total</th>
+                </tr>
+              </thead>
+              <tbody id="pivotPackedOuterBody" class="divide-y divide-slate-200"></tbody>
+              <tfoot id="pivotPackedOuterFoot" class="bg-indigo-50 font-extrabold text-indigo-950 border-t-2 border-indigo-800 sticky bottom-0"></tfoot>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 flex flex-col">
+          <h3 class="text-sm font-bold text-slate-800 mb-3 text-center italic">Persentase Area Stuck Packed Inter DC &amp; LM/FM Aging &gt;48 Jam</h3>
+          <div class="relative min-h-[280px] flex items-center justify-center"><canvas id="donutInnerChart"></canvas></div>
+        </div>
+        <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 flex flex-col">
+          <h3 class="text-sm font-bold text-slate-800 mb-3 text-center italic">Persentase Area Stuck Packed Outer DC Aging &gt;48 Jam</h3>
+          <div class="relative min-h-[280px] flex items-center justify-center"><canvas id="donutOuterChart"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Tabel Detail Resi -->
+      <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 gap-3">
+          <h3 class="text-base font-bold text-slate-800">Detail Data Resi Backlog</h3>
+          <div class="flex flex-wrap gap-2 w-full md:w-auto items-center">
+            <div class="relative detail-filter" id="filterKategori" data-all="Semua Kategori Station">
+              <button type="button" onclick="toggleDetailFilter('filterKategori')" class="border border-slate-300 bg-white hover:bg-slate-50 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 flex items-center gap-2">
+                <i class="fa-solid fa-filter text-blue-600"></i><span class="filter-label">Semua Kategori Station</span><i class="fa-solid fa-chevron-down text-[10px]"></i>
+              </button>
+              <div class="filter-menu hidden absolute left-0 mt-1.5 w-64 bg-white border border-slate-200 rounded-xl shadow-lg z-30 p-2">
+                <div class="flex justify-between items-center px-2 py-1 border-b border-slate-100 mb-1 text-[11px]">
+                  <button type="button" onclick="setDetailFilter('filterKategori', true)" class="text-blue-600 font-semibold hover:underline">Pilih Semua</button>
+                  <button type="button" onclick="setDetailFilter('filterKategori', false)" class="text-slate-500 hover:underline">Kosongkan</button>
+                </div>
+                <div class="filter-list max-h-60 overflow-y-auto space-y-1 text-xs"><label class="flex items-center gap-2 px-2 py-1 rounded hover:bg-slate-50 cursor-pointer"><input type="checkbox" value="FM/LM" checked onchange="renderTable()"><span>FM/LM</span></label><label class="flex items-center gap-2 px-2 py-1 rounded hover:bg-slate-50 cursor-pointer"><input type="checkbox" value="Inner DC" checked onchange="renderTable()"><span>Inner DC</span></label><label class="flex items-center gap-2 px-2 py-1 rounded hover:bg-slate-50 cursor-pointer"><input type="checkbox" value="Outer DC" checked onchange="renderTable()"><span>Outer DC</span></label><label class="flex items-center gap-2 px-2 py-1 rounded hover:bg-slate-50 cursor-pointer"><input type="checkbox" value="-" checked onchange="renderTable()"><span>-</span></label></div>
+              </div>
+            </div>
+            <div class="relative detail-filter" id="filterRange" data-all="Semua Range Aging">
+              <button type="button" onclick="toggleDetailFilter('filterRange')" class="border border-slate-300 bg-white hover:bg-slate-50 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 flex items-center gap-2">
+                <i class="fa-solid fa-filter text-blue-600"></i><span class="filter-label">Semua Range Aging</span><i class="fa-solid fa-chevron-down text-[10px]"></i>
+              </button>
+              <div class="filter-menu hidden absolute left-0 mt-1.5 w-64 bg-white border border-slate-200 rounded-xl shadow-lg z-30 p-2">
+                <div class="flex justify-between items-center px-2 py-1 border-b border-slate-100 mb-1 text-[11px]">
+                  <button type="button" onclick="setDetailFilter('filterRange', true)" class="text-blue-600 font-semibold hover:underline">Pilih Semua</button>
+                  <button type="button" onclick="setDetailFilter('filterRange', false)" class="text-slate-500 hover:underline">Kosongkan</button>
+                </div>
+                <div class="filter-list max-h-60 overflow-y-auto space-y-1 text-xs"><label class="flex items-center gap-2 px-2 py-1 rounded hover:bg-slate-50 cursor-pointer"><input type="checkbox" value="&lt; 1 Hari" checked onchange="renderTable()"><span>&lt; 1 Hari</span></label><label class="flex items-center gap-2 px-2 py-1 rounded hover:bg-slate-50 cursor-pointer"><input type="checkbox" value="1 - 2 Hari" checked onchange="renderTable()"><span>1 - 2 Hari</span></label><label class="flex items-center gap-2 px-2 py-1 rounded hover:bg-slate-50 cursor-pointer"><input type="checkbox" value="2 - 5 Hari" checked onchange="renderTable()"><span>2 - 5 Hari</span></label><label class="flex items-center gap-2 px-2 py-1 rounded hover:bg-slate-50 cursor-pointer"><input type="checkbox" value="5 - 10 Hari" checked onchange="renderTable()"><span>5 - 10 Hari</span></label><label class="flex items-center gap-2 px-2 py-1 rounded hover:bg-slate-50 cursor-pointer"><input type="checkbox" value="&gt; 10 Hari" checked onchange="renderTable()"><span>&gt; 10 Hari</span></label><label class="flex items-center gap-2 px-2 py-1 rounded hover:bg-slate-50 cursor-pointer"><input type="checkbox" value="Tidak Diketahui" checked onchange="renderTable()"><span>Tidak Diketahui</span></label></div>
+              </div>
+            </div>
+            <div class="relative detail-filter" id="filterStatus" data-all="Semua New Status">
+              <button type="button" onclick="toggleDetailFilter('filterStatus')" class="border border-slate-300 bg-white hover:bg-slate-50 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 flex items-center gap-2">
+                <i class="fa-solid fa-filter text-blue-600"></i><span class="filter-label">Semua New Status</span><i class="fa-solid fa-chevron-down text-[10px]"></i>
+              </button>
+              <div class="filter-menu hidden absolute left-0 mt-1.5 w-64 bg-white border border-slate-200 rounded-xl shadow-lg z-30 p-2">
+                <div class="flex justify-between items-center px-2 py-1 border-b border-slate-100 mb-1 text-[11px]">
+                  <button type="button" onclick="setDetailFilter('filterStatus', true)" class="text-blue-600 font-semibold hover:underline">Pilih Semua</button>
+                  <button type="button" onclick="setDetailFilter('filterStatus', false)" class="text-slate-500 hover:underline">Kosongkan</button>
+                </div>
+                <div class="filter-list max-h-60 overflow-y-auto space-y-1 text-xs"></div>
+              </div>
+            </div>
+            <input type="text" id="searchResi" oninput="clearTimeout(window.searchTimer); window.searchTimer = setTimeout(renderTable, 250)" placeholder="Cari Shipment ID / Operator..." class="border border-slate-300 rounded-lg px-3 py-1.5 text-xs w-full sm:w-52">
+            <button type="button" onclick="downloadFilteredCSV()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition">
+              <i class="fa-solid fa-download"></i> Download CSV
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto max-h-[500px] overflow-y-auto border border-slate-200 rounded-lg">
+          <table class="min-w-full divide-y divide-slate-200 text-xs whitespace-nowrap">
+            <thead class="sticky top-0 z-10 text-white">
+              <tr>
+                <th class="px-3 py-2.5 text-left font-bold bg-red-800">Shipment ID</th>
+                <th class="px-3 py-2.5 text-left font-bold bg-amber-500 text-slate-900">New Status</th>
+                <th class="px-3 py-2.5 text-left font-bold bg-amber-500 text-slate-900">Latest Pickup Time</th>
+                <th class="px-3 py-2.5 text-left font-bold bg-amber-500 text-slate-900">Destination Station</th>
+                <th class="px-3 py-2.5 text-left font-bold bg-amber-500 text-slate-900">Aging Time</th>
+                <th class="px-3 py-2.5 text-left font-bold bg-amber-500 text-slate-900">Latest Operator</th>
+                <th class="px-3 py-2.5 text-left font-bold bg-amber-500 text-slate-900">Latest Workstation</th>
+                <th class="px-3 py-2.5 text-center font-bold bg-blue-600">Day Stuck</th>
+                <th class="px-3 py-2.5 text-center font-bold bg-blue-900">REAL RANGE AGING</th>
+                <th class="px-3 py-2.5 text-center font-bold bg-blue-900">Monthly</th>
+                <th class="px-3 py-2.5 text-center font-bold bg-emerald-700">Kategori Station</th>
+              </tr>
+            </thead>
+            <tbody id="tableBody" class="divide-y divide-slate-200 bg-white"></tbody>
+          </table>
+        </div>
+        <p class="text-xs text-slate-500 mt-2" id="tableCount">Menampilkan 0 data</p>
+      </div>
+
+      <!-- 1. Tabel Perbandingan Update Database Hari Ini (Maks. 4 Slot FIFO) -->
+      <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-5">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+              <i class="fa-solid fa-clock-rotate-left text-indigo-600"></i>
+              Perbandingan Update Database Hari Ini (Maks. 4 Slot FIFO)
+            </h3>
+            <p class="text-xs text-slate-500 mt-0.5" id="diffMetaInfo">Memuat riwayat snapshot harian...</p>
+          </div>
+          <div class="flex flex-wrap gap-2 items-center">
+            <select id="filterDiffType" onchange="renderDailyComparison()" class="border border-slate-300 rounded-lg px-3 py-1.5 text-xs bg-white">
+              <option value="CHANGED">Hanya yang Berubah / Masuk / Keluar</option>
+              <option value="ALL">Semua Resi Hari Ini</option>
+              <option value="Status Berubah">Status Berubah</option>
+              <option value="Aging Berubah">Aging Berubah</option>
+              <option value="Baru Masuk">Baru Masuk</option>
+              <option value="Keluar">Keluar</option>
+            </select>
+            <input type="text" id="searchDiffResi" onkeyup="renderDailyComparison()" placeholder="Cari Shipment ID..." class="border border-slate-300 rounded-lg px-3 py-1.5 text-xs w-44">
+            <button type="button" onclick="clearPairDrilldown()" id="btnClearPair" class="hidden bg-slate-200 hover:bg-slate-300 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold">
+              Reset Filter A→B
+            </button>
+            <button type="button" onclick="downloadDailyDiffCSV()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition">
+              <i class="fa-solid fa-download"></i> CSV Diff
+            </button>
+          </div>
+        </div>
+
+        <div id="diffSlotsBadges" class="flex flex-wrap gap-2"></div>
+
+        <!-- Ringkasan Transisi Antar-Slot -->
+        <div class="overflow-x-auto border border-slate-200 rounded-lg">
+          <table class="min-w-full text-xs border-collapse">
+            <thead>
+              <tr class="bg-indigo-900 text-white">
+                <th class="px-3 py-2 text-left font-bold">Transisi</th>
+                <th class="px-3 py-2 text-right font-bold">Status Berubah</th>
+                <th class="px-3 py-2 text-right font-bold">Aging Berubah</th>
+                <th class="px-3 py-2 text-right font-bold">Baru Masuk</th>
+                <th class="px-3 py-2 text-right font-bold">Keluar Backlog</th>
+              </tr>
+            </thead>
+            <tbody id="diffTransitionsBody" class="divide-y divide-slate-200 bg-white"></tbody>
+          </table>
+        </div>
+
+        <!-- Rekap Perubahan Status A -> B -->
+        <div class="space-y-2">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h4 class="text-sm font-bold text-slate-800">Rekap Perubahan Status (Status A &rarr; Status B)</h4>
+            <div class="flex flex-wrap gap-2 items-center">
+              <select id="filterPairTransition" onchange="renderStatusPairTable()" class="border border-slate-300 rounded-lg px-3 py-1 text-xs bg-white">
+                <option value="ALL">Semua Transisi</option>
+              </select>
+              <input type="text" id="searchPairStatus" onkeyup="renderStatusPairTable()" placeholder="Cari Status A / B..." class="border border-slate-300 rounded-lg px-3 py-1 text-xs w-44">
+              <button type="button" onclick="downloadStatusPairCSV()" class="bg-slate-700 hover:bg-slate-800 text-white px-3 py-1 rounded-lg text-xs font-semibold">
+                CSV A&rarr;B
+              </button>
+            </div>
+          </div>
+          <div class="overflow-x-auto max-h-64 overflow-y-auto border border-slate-200 rounded-lg">
+            <table class="min-w-full text-xs border-collapse">
+              <thead class="sticky top-0 bg-slate-700 text-white z-10">
+                <tr>
+                  <th class="px-3 py-2 text-left font-bold">Transisi</th>
+                  <th class="px-3 py-2 text-left font-bold">Status Asal (A)</th>
+                  <th class="px-3 py-2 text-left font-bold">Status Tujuan (B)</th>
+                  <th class="px-3 py-2 text-right font-bold">Jumlah Resi</th>
+                  <th class="px-3 py-2 text-right font-bold">Porsi</th>
+                </tr>
+              </thead>
+              <tbody id="statusPairBody" class="divide-y divide-slate-200 bg-white"></tbody>
+            </table>
+          </div>
+          <p class="text-[11px] text-slate-500">Klik baris A&rarr;B untuk memfilter matriks resi di bawah.</p>
+        </div>
+
+        <!-- Matriks Perbandingan Semua Update Hari Ini -->
+        <div class="overflow-x-auto max-h-96 overflow-y-auto border border-slate-200 rounded-lg">
+          <table class="min-w-full text-xs whitespace-nowrap border-collapse">
+            <thead id="diffMatrixHead" class="sticky top-0 bg-slate-800 text-white z-10"></thead>
+            <tbody id="diffMatrixBody" class="divide-y divide-slate-200 bg-white"></tbody>
+          </table>
+        </div>
+        <p class="text-xs text-slate-500" id="diffCountInfo"></p>
+      </div>
+
+      <!-- 2. KPI Info Update Data Perubahan (di bawah tabel Perbandingan Update Database Hari Ini) -->
+      <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-4">
+        <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+          <i class="fa-solid fa-chart-line text-emerald-600"></i>
+          KPI Info Update Data Perubahan
+        </h3>
+
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div class="p-3.5 rounded-lg bg-amber-50 border border-amber-200">
+            <p class="text-[11px] font-bold uppercase text-amber-800">Total Status Berubah</p>
+            <p id="kpiDiffStatus" class="text-2xl font-extrabold text-amber-900 mt-0.5">0</p>
+          </div>
+          <div class="p-3.5 rounded-lg bg-emerald-50 border border-emerald-200">
+            <p class="text-[11px] font-bold uppercase text-emerald-800">Net Flow (Masuk - Keluar)</p>
+            <p id="kpiDiffNetFlow" class="text-2xl font-extrabold text-emerald-900 mt-0.5">0</p>
+          </div>
+          <div class="p-3.5 rounded-lg bg-rose-50 border border-rose-200">
+            <p class="text-[11px] font-bold uppercase text-rose-800">Aging &gt;48 Jam (Aktif)</p>
+            <p id="kpiDiffOver72" class="text-2xl font-extrabold text-rose-900 mt-0.5">0</p>
+          </div>
+          <div class="p-3.5 rounded-lg bg-indigo-50 border border-indigo-200">
+            <p class="text-[11px] font-bold uppercase text-indigo-800">Delta #1 &rarr; Terakhir</p>
+            <p id="kpiDiffDeltaTotal" class="text-2xl font-extrabold text-indigo-900 mt-0.5">0</p>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto border border-slate-200 rounded-lg">
+          <table class="min-w-full text-xs text-right border-collapse">
+            <thead>
+              <tr class="bg-slate-800 text-white">
+                <th class="px-3 py-2 text-left font-bold">Slot Update</th>
+                <th class="px-3 py-2 text-center font-bold">Jam</th>
+                <th class="px-3 py-2 font-bold">Total Resi</th>
+                <th class="px-3 py-2 font-bold">Aging &gt;48 Jam</th>
+                <th class="px-3 py-2 font-bold">Aging &gt;10 Hari</th>
+                <th class="px-3 py-2 font-bold">Packed &gt; 48 Jam</th>
+                <th class="px-3 py-2 font-bold">Unmatched</th>
+              </tr>
+            </thead>
+            <tbody id="kpiSlotTableBody" class="divide-y divide-slate-200 bg-white"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <script>
+    const CHART_COLORS = [
+      '#A8C7FA', '#F6AEA9', '#FDE293', '#A8DAB5', '#D7AEFB',
+      '#A1E4F2', '#FDCFA8', '#FDB9D8', '#B9E6D3', '#C5CAE9',
+      '#D9EAA3', '#FFD6A5', '#E6C9F5', '#C4C7C5', '#BDE0FE'
+    ];
+
+    let latestReport = null;
+    let latestDailyComparison = null;
+    let allDetails = [];
+    let filteredDetails = [];
+    let filteredDiffRows = [];
+    let filteredPairRows = [];
+    let activePairFilter = null;
+    let cachedMasterRows = null;
+    let batchList = [];
+    let selectedStatusAll = new Set();
+    let selectedStatus72 = new Set();
+    let statusPieInstance = null;
+    let donutInnerInstance = null;
+    let donutOuterInstance = null;
+
+    window.onload = function() {
+      document.addEventListener('click', function(e) {
+        if (!document.getElementById('dropdownAllWrap')?.contains(e.target)) {
+          document.getElementById('dropdownAllMenu')?.classList.add('hidden');
+        }
+        if (!document.getElementById('dropdown72Wrap')?.contains(e.target)) {
+          document.getElementById('dropdown72Menu')?.classList.add('hidden');
+        }
+      });
+      loadDashboard();
+    };
+
+    function toggleDropdown(id) {
+      document.getElementById(id).classList.toggle('hidden');
+    }
+
+    function normalizeIdKeyClient(val) {
+      if (val === null || val === undefined) return '';
+      return val
+        .toString()
+        .replace(/\u00A0/g, ' ')
+        .replace(/[\r\n\t]/g, '')
+        .replace(/^['"]+|['"]+$/g, '')
+        .trim()
+        .toUpperCase();
+    }
+
+    function dedupeMasterRows(rows) {
+      if (!rows || rows.length < 2) return { rows: rows || [], removed: 0 };
+
+      const headers = rows[0].map(h => h.toString().toLowerCase().replace(/\u00A0/g, ' ').trim());
+      const keywords = ['shipmemt id', 'shipment id', 'resi', 'awb', 'tracking'];
+      let idCol = headers.findIndex(h => keywords.some(k => h.includes(k)));
+      if (idCol === -1) idCol = 0;
+
+      const seen = new Set();
+      const output = [rows[0]];
+      let removed = 0;
+
+      for (let i = 1; i < rows.length; i++) {
+        const key = normalizeIdKeyClient(rows[i][idCol]);
+        if (!key) continue;
+        if (seen.has(key)) {
+          removed++;
+          continue;
+        }
+        seen.add(key);
+        output.push(rows[i]);
+      }
+
+      return { rows: output, removed: removed };
+    }
+
+    function parseCSVComma(text) {
+      const rows = [];
+      let row = [];
+      let field = '';
+      let inQuotes = false;
+
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const next = text[i + 1];
+
+        if (inQuotes) {
+          if (ch === '"' && next === '"') {
+            field += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            field += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ',') {
+            row.push(field);
+            field = '';
+          } else if (ch === '\r' && next === '\n') {
+            row.push(field);
+            rows.push(row);
+            row = [];
+            field = '';
+            i++;
+          } else if (ch === '\n' || ch === '\r') {
+            row.push(field);
+            rows.push(row);
+            row = [];
+            field = '';
+          } else {
+            field += ch;
+          }
+        }
+      }
+      if (field.length > 0 || row.length > 0) {
+        row.push(field);
+        rows.push(row);
+      }
+      return rows.filter(r => r.some(cell => cell.toString().trim() !== ''));
+    }
+
+    function readCSVFile(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          try {
+            const raw = e.target.result.replace(/^\uFEFF/, '');
+            resolve(parseCSVComma(raw));
+          } catch (err) {
+            reject(err);
+          }
+        };
+        reader.onerror = () => reject(new Error('Gagal membaca CSV ' + file.name));
+        reader.readAsText(file, 'UTF-8');
+      });
+    }
+
+    function readExcelFile(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          try {
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, { type: 'array' });
+            const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+            resolve(XLSX.utils.sheet_to_json(worksheet, { header: 1, raw: false, defval: '' }));
+          } catch (err) {
+            reject(err);
+          }
+        };
+        reader.onerror = () => reject(new Error('Gagal membaca file ' + file.name));
+        reader.readAsArrayBuffer(file);
+      });
+    }
+
+    async function handleMasterSelect() {
+      const masterInput = document.getElementById('fileMaster');
+      const batchContainer = document.getElementById('batchContainer');
+      const batchCards = document.getElementById('batchCards');
+      const batchMetaInfo = document.getElementById('batchMetaInfo');
+
+      batchList = [];
+      cachedMasterRows = null;
+      batchCards.innerHTML = '';
+
+      if (masterInput.files.length === 0) {
+        batchContainer.classList.add('hidden');
+        checkFiles();
+        return;
+      }
+
+      try {
+        const rows = prepareStuckRows(await readExcelFile(masterInput.files[0]));
+        cachedMasterRows = rows;
+        if (!rows || rows.length < 2) {
+          batchContainer.classList.add('hidden');
+          showMessage('File Stuck >48 Hours kosong atau tidak valid.', true);
+          checkFiles();
+          return;
+        }
+
+        const headers = rows[0].map(h => h.toString().toLowerCase().trim());
+        const keywords = ['shipmemt id', 'shipment id', 'resi', 'awb', 'tracking'];
+        let idCol = headers.findIndex(h => keywords.some(k => h.includes(k)));
+        if (idCol === -1) idCol = 0;
+
+        const seen = new Set();
+        const uniqueIds = [];
+        let totalRaw = 0;
+
+        for (let r = 1; r < rows.length; r++) {
+          const rawId = (rows[r][idCol] || '').toString().trim();
+          if (!rawId) continue;
+          totalRaw++;
+          const key = normalizeIdKeyClient(rawId);
+          if (!seen.has(key)) {
+            seen.add(key);
+            uniqueIds.push(rawId);
+          }
+        }
+
+        const dupRemoved = totalRaw - uniqueIds.length;
+        const BATCH_SIZE = 3000;
+        const totalBatches = Math.ceil(uniqueIds.length / BATCH_SIZE);
+        batchMetaInfo.textContent = `${uniqueIds.length.toLocaleString('id-ID')} ID unik (${dupRemoved.toLocaleString('id-ID')} duplikat dihapus) • ${totalBatches} Batch`;
+
+        for (let b = 0; b < totalBatches; b++) {
+          const start = b * BATCH_SIZE;
+          const slice = uniqueIds.slice(start, start + BATCH_SIZE);
+          batchList.push(slice.join('\n'));
+
+          const card = document.createElement('div');
+          card.className = 'bg-white border border-blue-200 rounded-lg p-3 flex items-center justify-between gap-2 shadow-sm';
+          card.innerHTML = `
+            <div>
+              <p class="text-xs font-bold text-slate-800">Batch ${b + 1}</p>
+              <p class="text-[11px] text-slate-500">Baris ${(start + 1).toLocaleString('id-ID')} – ${(start + slice.length).toLocaleString('id-ID')} (${slice.length.toLocaleString('id-ID')} ID)</p>
+            </div>
+            <button type="button" onclick="copyBatch(${b}, this)" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-1.5 rounded-md transition flex items-center gap-1.5 whitespace-nowrap">
+              <i class="fa-regular fa-copy"></i> Copy
+            </button>
+          `;
+          batchCards.appendChild(card);
+        }
+
+        batchContainer.classList.remove('hidden');
+      } catch (err) {
+        batchContainer.classList.add('hidden');
+        showMessage('Gagal membaca file Master: ' + err.message, true);
+      }
+      checkFiles();
+    }
+
+    function copyBatch(index, btn) {
+      const text = batchList[index];
+      if (!text) return;
+      const onSuccess = () => {
+        const original = btn.innerHTML;
+        btn.innerHTML = '<i class="fa-solid fa-check"></i> Copied!';
+        btn.classList.replace('bg-blue-600', 'bg-emerald-600');
+        setTimeout(() => {
+          btn.innerHTML = original;
+          btn.classList.replace('bg-emerald-600', 'bg-blue-600');
+        }, 1800);
+      };
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(text).then(onSuccess).catch(() => fallbackCopy(text, onSuccess));
+      } else {
+        fallbackCopy(text, onSuccess);
+      }
+    }
+
+    function fallbackCopy(text, cb) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      cb();
+    }
+
+    function checkFiles() {
+      const masterFiles = document.getElementById('fileMaster').files;
+      const statusFiles = document.getElementById('fileStatus').files;
+      const btn = document.getElementById('btnProcess');
+      const countEl = document.getElementById('statusFileCount');
+
+      if (statusFiles.length > 0) {
+        const totalMB = (Array.from(statusFiles).reduce((a, f) => a + f.size, 0) / (1024 * 1024)).toFixed(2);
+        countEl.textContent = `${statusFiles.length} file CSV dipilih (${totalMB} MB total).`;
+        countEl.classList.remove('hidden');
+      } else {
+        countEl.classList.add('hidden');
+      }
+      btn.disabled = !(masterFiles.length > 0 && statusFiles.length > 0);
+    }
+
+    function showMessage(msg, isError = false) {
+      const el = document.getElementById('uploadMessage');
+      el.textContent = msg;
+      el.className = `text-sm font-medium px-3 py-1.5 rounded-lg ${isError ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}`;
+      el.classList.remove('hidden');
+    }
+
+    async function processAllFiles() {
+      const masterFile = document.getElementById('fileMaster').files[0];
+      const statusFiles = Array.from(document.getElementById('fileStatus').files);
+      const btn = document.getElementById('btnProcess');
+
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Membaca File...';
+      document.getElementById('loading').classList.remove('hidden');
+
+      try {
+        const rawMasterRows = cachedMasterRows || prepareStuckRows(await readExcelFile(masterFile));
+        const masterRows = dedupeMasterRows(rawMasterRows).rows;
+
+        let combinedStatusRows = [];
+        for (let i = 0; i < statusFiles.length; i++) {
+          const rows = await readCSVFile(statusFiles[i]);
+          if (rows.length === 0) continue;
+          combinedStatusRows = i === 0 ? combinedStatusRows.concat(rows) : combinedStatusRows.concat(rows.slice(1));
+        }
+
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Menyimpan...';
+
+        google.script.run
+          .withSuccessHandler(function(res) {
+            btn.innerHTML = '<i class="fa-solid fa-play"></i> Proses &amp; Update Data';
+            btn.disabled = false;
+            if (res.success) {
+              showMessage(res.message, false);
+              loadDashboard();
+            } else {
+              document.getElementById('loading').classList.add('hidden');
+              showMessage(res.message, true);
+            }
+          })
+          .withFailureHandler(function(err) {
+            btn.innerHTML = '<i class="fa-solid fa-play"></i> Proses &amp; Update Data';
+            btn.disabled = false;
+            document.getElementById('loading').classList.add('hidden');
+            showMessage('Gagal memproses: ' + err, true);
+          })
+          .saveAllData(masterRows, combinedStatusRows);
+      } catch (err) {
+        btn.innerHTML = '<i class="fa-solid fa-play"></i> Proses &amp; Update Data';
+        btn.disabled = false;
+        document.getElementById('loading').classList.add('hidden');
+        showMessage('Error membaca file: ' + err.message, true);
+      }
+    }
+
+    function loadDashboard() {
+      document.getElementById('loading').classList.remove('hidden');
+      document.getElementById('dashboardSection').classList.add('hidden');
+
+      google.script.run
+        .withSuccessHandler(function(res) {
+          document.getElementById('loading').classList.add('hidden');
+          if (!res.success) {
+            showMessage(res.message, true);
+            return;
+          }
+
+          latestReport = res;
+          allDetails = res.details || [];
+          renderPointsPivot(allDetails);
+          activePairFilter = null;
+
+          document.getElementById('dashboardSection').classList.remove('hidden');
+          document.getElementById('kpiTotal').textContent = res.totalBacklog.toLocaleString('id-ID');
+          document.getElementById('kpiMatched').textContent = res.matchedCount.toLocaleString('id-ID');
+          document.getElementById('kpiUnmatched').textContent = res.unmatchedCount.toLocaleString('id-ID');
+
+          const statusSet = new Set([
+            ...Object.keys(res.pivotAll || {}),
+            ...allDetails.map(d => d.status)
+          ]);
+          const allStatuses = Array.from(statusSet).sort();
+
+          selectedStatusAll = new Set(allStatuses);
+          selectedStatus72 = new Set(allStatuses);
+
+          buildStatusChecklists(allStatuses);
+          renderPivotAllAndPie();
+          renderPivot72();
+
+          renderPackedPivotAndDonut(res.pivotPackedInnerHub || {}, 'pivotPackedInnerBody', 'pivotPackedInnerFoot', 'donutInnerChart', 'inner');
+          renderPackedPivotAndDonut(res.pivotPackedOuter || {}, 'pivotPackedOuterBody', 'pivotPackedOuterFoot', 'donutOuterChart', 'outer');
+
+          fillStatusFilter(allStatuses);
+
+          renderTable();
+          renderDailyComparison();
+        })
+        .withFailureHandler(function(err) {
+          document.getElementById('loading').classList.add('hidden');
+          showMessage('Gagal memuat report: ' + err, true);
+        })
+        .getBacklogData();
+    }
+
+    function buildStatusChecklists(statuses) {
+      const renderList = (targetId, targetKey) => {
+        const el = document.getElementById(targetId);
+        el.innerHTML = statuses.map(st => {
+          const safe = st.replace(/"/g, '&quot;');
+          return `
+            <label class="flex items-center gap-2 px-2 py-1 hover:bg-slate-50 rounded cursor-pointer">
+              <input type="checkbox" checked data-target="${targetKey}" value="${safe}" onchange="onStatusCheckboxChange(this)" class="rounded border-slate-300">
+              <span class="truncate text-slate-700">${st}</span>
+            </label>
+          `;
+        }).join('');
+      };
+      renderList('listFilterAll', 'all');
+      renderList('listFilter72', '72');
+      updateFilterLabels();
+    }
+
+    function onStatusCheckboxChange(cb) {
+      const set = cb.dataset.target === 'all' ? selectedStatusAll : selectedStatus72;
+      if (cb.checked) set.add(cb.value);
+      else set.delete(cb.value);
+      updateFilterLabels();
+      if (cb.dataset.target === 'all') renderPivotAllAndPie();
+      else renderPivot72();
+    }
+
+    function setAllStatusFilter(targetKey, checked) {
+      const listId = targetKey === 'all' ? 'listFilterAll' : 'listFilter72';
+      const set = targetKey === 'all' ? selectedStatusAll : selectedStatus72;
+      set.clear();
+      document.querySelectorAll(`#${listId} input[type="checkbox"]`).forEach(cb => {
+        cb.checked = checked;
+        if (checked) set.add(cb.value);
+      });
+      updateFilterLabels();
+      if (targetKey === 'all') renderPivotAllAndPie();
+      else renderPivot72();
+    }
+
+    function updateFilterLabels() {
+      const total = new Set([...Object.keys(latestReport?.pivotAll || {}), ...allDetails.map(d => d.status)]).size;
+      const lblAll = document.getElementById('labelFilterAll');
+      const lbl72 = document.getElementById('labelFilter72');
+
+      lblAll.textContent = selectedStatusAll.size === total ? 'Semua New Status' : `${selectedStatusAll.size} Status dipilih`;
+      lbl72.textContent = selectedStatus72.size === total ? 'Semua New Status' : `${selectedStatus72.size} Status dipilih`;
+    }
+
+    function renderPivotAllAndPie() {
+      const pivotAll = latestReport?.pivotAll || {};
+      const keysAll = ['< 1 Hari', '1 - 2 Hari', '2 - 5 Hari', '5 - 10 Hari', '> 10 Hari'];
+      const tbodyAll = document.getElementById('pivotAllBody');
+      const tfootAll = document.getElementById('pivotAllFoot');
+      tbodyAll.innerHTML = '';
+
+      let totalsAll = { '< 1 Hari': 0, '1 - 2 Hari': 0, '2 - 5 Hari': 0, '5 - 10 Hari': 0, '> 10 Hari': 0, grand: 0 };
+      const pieEntries = [];
+
+      Array.from(selectedStatusAll).sort().forEach(status => {
+        const data = pivotAll[status] || { '< 1 Hari': 0, '1 - 2 Hari': 0, '2 - 5 Hari': 0, '5 - 10 Hari': 0, '> 10 Hari': 0 };
+        let rowTotal = 0;
+        let tr = `<tr class="hover:bg-slate-50"><td class="px-3 py-2 text-left font-medium text-slate-800">${status}</td>`;
+        keysAll.forEach(k => {
+          const val = data[k] || 0;
+          rowTotal += val;
+          totalsAll[k] += val;
+          tr += `<td class="px-3 py-2 ${val === 0 ? 'text-slate-300' : 'text-slate-700'}">${val === 0 ? '-' : val.toLocaleString('id-ID')}</td>`;
+        });
+        totalsAll.grand += rowTotal;
+        tr += `<td class="px-3 py-2 font-bold bg-slate-50 text-slate-900">${rowTotal.toLocaleString('id-ID')}</td></tr>`;
+        tbodyAll.innerHTML += tr;
+
+        if (rowTotal > 0) pieEntries.push([status, rowTotal]);
+      });
+
+      tfootAll.innerHTML = `<tr>
+        <td class="px-3 py-2.5 text-left">Total Keseluruhan</td>
+        ${keysAll.map(k => `<td class="px-3 py-2.5">${totalsAll[k].toLocaleString('id-ID')}</td>`).join('')}
+        <td class="px-3 py-2.5 bg-slate-200">${totalsAll.grand.toLocaleString('id-ID')}</td>
+      </tr>`;
+
+      renderStatusPieChart(pieEntries.sort((a, b) => b[1] - a[1]));
+    }
+
+    function renderPivot72() {
+      const pivotAll = latestReport?.pivotAll || {};
+      const keys72 = ['2 - 5 Hari', '5 - 10 Hari', '> 10 Hari'];
+      const tbody72 = document.getElementById('pivot72Body');
+      const tfoot72 = document.getElementById('pivot72Foot');
+      tbody72.innerHTML = '';
+
+      let totals72 = { '2 - 5 Hari': 0, '5 - 10 Hari': 0, '> 10 Hari': 0, grand: 0 };
+
+      Array.from(selectedStatus72).sort().forEach(status => {
+        const data = pivotAll[status] || {};
+        let rowTotal = 0;
+        let tr = `<tr class="hover:bg-rose-50/40"><td class="px-4 py-2 text-left font-medium text-slate-800">${status}</td>`;
+        keys72.forEach(k => {
+          const val = data[k] || 0;
+          rowTotal += val;
+          totals72[k] += val;
+          tr += `<td class="px-4 py-2 ${val === 0 ? 'text-slate-300' : 'text-slate-700'}">${val === 0 ? '-' : val.toLocaleString('id-ID')}</td>`;
+        });
+        if (rowTotal > 0) {
+          totals72.grand += rowTotal;
+          tr += `<td class="px-4 py-2 font-bold bg-rose-50 text-rose-900">${rowTotal.toLocaleString('id-ID')}</td></tr>`;
+          tbody72.innerHTML += tr;
+        }
+      });
+
+      tfoot72.innerHTML = `<tr>
+        <td class="px-4 py-2.5 text-left">Total Keseluruhan</td>
+        ${keys72.map(k => `<td class="px-4 py-2.5">${totals72[k].toLocaleString('id-ID')}</td>`).join('')}
+        <td class="px-4 py-2.5 bg-rose-100">${totals72.grand.toLocaleString('id-ID')}</td>
+      </tr>`;
+    }
+
+    function renderStatusPieChart(entries) {
+      const ctx = document.getElementById('statusPieChart').getContext('2d');
+      if (statusPieInstance) statusPieInstance.destroy();
+
+      fitChart(ctx, entries.length);
+      statusPieInstance = new Chart(ctx, {
+        type: 'pie',
+        data: {
+          labels: entries.map(e => e[0]),
+          datasets: [{
+            data: entries.map(e => e[1]),
+            backgroundColor: CHART_COLORS,
+            borderWidth: 2,
+            borderColor: '#ffffff'
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom', align: 'start', labels: { boxWidth: 10, font: { size: 11 }, generateLabels: countLegend } },
+            tooltip: {
+              callbacks: {
+                label: function(ctx) {
+                  const total = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                  const pct = total > 0 ? ((ctx.raw / total) * 100).toFixed(1) : 0;
+                  return ` ${ctx.label}: ${ctx.raw.toLocaleString('id-ID')} (${pct}%)`;
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function renderPackedPivotAndDonut(pivotObj, tbodyId, tfootId, canvasId, chartKey) {
+      const tbody = document.getElementById(tbodyId);
+      const tfoot = document.getElementById(tfootId);
+      tbody.innerHTML = '';
+
+      let totals = { '> 10 Hari': 0, '2 - 5 Hari': 0, '5 - 10 Hari': 0, grand: 0 };
+      const chartEntries = [];
+
+      Object.keys(pivotObj).sort().forEach(station => {
+        const d = pivotObj[station];
+        const rowTotal = (d['> 10 Hari'] || 0) + (d['2 - 5 Hari'] || 0) + (d['5 - 10 Hari'] || 0);
+        totals['> 10 Hari'] += d['> 10 Hari'] || 0;
+        totals['2 - 5 Hari'] += d['2 - 5 Hari'] || 0;
+        totals['5 - 10 Hari'] += d['5 - 10 Hari'] || 0;
+        totals.grand += rowTotal;
+        chartEntries.push([station, rowTotal]);
+
+        tbody.innerHTML += `
+          <tr class="hover:bg-slate-50">
+            <td class="px-3 py-1.5 text-left font-medium text-slate-800">${station}</td>
+            <td class="px-3 py-1.5 ${!d['> 10 Hari'] ? 'text-slate-300' : ''}">${d['> 10 Hari'] ? d['> 10 Hari'].toLocaleString('id-ID') : '-'}</td>
+            <td class="px-3 py-1.5 ${!d['2 - 5 Hari'] ? 'text-slate-300' : ''}">${d['2 - 5 Hari'] ? d['2 - 5 Hari'].toLocaleString('id-ID') : '-'}</td>
+            <td class="px-3 py-1.5 ${!d['5 - 10 Hari'] ? 'text-slate-300' : ''}">${d['5 - 10 Hari'] ? d['5 - 10 Hari'].toLocaleString('id-ID') : '-'}</td>
+            <td class="px-3 py-1.5 font-bold bg-slate-50">${rowTotal.toLocaleString('id-ID')}</td>
+          </tr>
+        `;
+      });
+
+      tfoot.innerHTML = `<tr>
+        <td class="px-3 py-2 text-left">Total Keseluruhan</td>
+        <td class="px-3 py-2">${totals['> 10 Hari'].toLocaleString('id-ID')}</td>
+        <td class="px-3 py-2">${totals['2 - 5 Hari'].toLocaleString('id-ID')}</td>
+        <td class="px-3 py-2">${totals['5 - 10 Hari'].toLocaleString('id-ID')}</td>
+        <td class="px-3 py-2">${totals.grand.toLocaleString('id-ID')}</td>
+      </tr>`;
+
+      chartEntries.sort((a, b) => b[1] - a[1]);
+      const ctx = document.getElementById(canvasId).getContext('2d');
+      if (chartKey === 'inner' && donutInnerInstance) donutInnerInstance.destroy();
+      if (chartKey === 'outer' && donutOuterInstance) donutOuterInstance.destroy();
+
+      fitChart(ctx, chartEntries.length);
+      const chart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: chartEntries.map(e => e[0]),
+          datasets: [{
+            data: chartEntries.map(e => e[1]),
+            backgroundColor: CHART_COLORS,
+            borderWidth: 1,
+            borderColor: '#ffffff'
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom', align: 'start', labels: { boxWidth: 10, font: { size: 11 }, generateLabels: countLegend } },
+            tooltip: {
+              callbacks: {
+                label: function(ctx) {
+                  const total = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                  const pct = total > 0 ? ((ctx.raw / total) * 100).toFixed(1) : 0;
+                  return ` ${ctx.label}: ${ctx.raw.toLocaleString('id-ID')} (${pct}%)`;
+                }
+              }
+            }
+          }
+        }
+      });
+      if (chartKey === 'inner') donutInnerInstance = chart;
+      if (chartKey === 'outer') donutOuterInstance = chart;
+    }
+
+    function renderDailyComparison() {
+      const comp = latestReport?.dailyComparison || {
+        slots: [], transitions: [], statusTransitions: [], kpiSummary: {}, rows: [], date: '-', totalUniqueIds: 0, truncated: false
+      };
+      latestDailyComparison = comp;
+
+      const meta = document.getElementById('diffMetaInfo');
+      meta.textContent = `Tanggal: ${comp.date} • ${comp.slots.length}/4 slot terisi (geser antrean otomatis saat update ke-5) • ${comp.totalUniqueIds.toLocaleString('id-ID')} resi unik`;
+
+      const badges = document.getElementById('diffSlotsBadges');
+      badges.innerHTML = comp.slots.length === 0
+        ? '<span class="text-xs text-slate-400">Belum ada snapshot harian tersimpan.</span>'
+        : comp.slots.map(s => `<span class="text-xs font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200 px-2.5 py-1 rounded-full">Update #${s.slot} (${s.updatedAt || '-'})</span>`).join('');
+
+      const tBody = document.getElementById('diffTransitionsBody');
+      tBody.innerHTML = comp.transitions.length === 0
+        ? '<tr><td colspan="5" class="px-3 py-3 text-center text-slate-400">Minimal perlu 2 update di hari yang sama untuk melihat transisi.</td></tr>'
+        : comp.transitions.map(t => `
+          <tr class="hover:bg-slate-50">
+            <td class="px-3 py-2 font-semibold text-slate-800">${t.label}</td>
+            <td class="px-3 py-2 text-right font-bold text-amber-700">${t.statusChanged.toLocaleString('id-ID')}</td>
+            <td class="px-3 py-2 text-right font-bold text-blue-700">${t.rangeChanged.toLocaleString('id-ID')}</td>
+            <td class="px-3 py-2 text-right font-bold text-emerald-700">${t.newCount.toLocaleString('id-ID')}</td>
+            <td class="px-3 py-2 text-right font-bold text-rose-700">${t.leftCount.toLocaleString('id-ID')}</td>
+          </tr>
+        `).join('');
+
+      // Isi dropdown filter transisi A -> B
+      const transSelect = document.getElementById('filterPairTransition');
+      const prevTransVal = transSelect.value;
+      transSelect.innerHTML = '<option value="ALL">Semua Transisi</option>';
+      (comp.transitions || []).forEach(t => {
+        const opt = document.createElement('option');
+        opt.value = t.label;
+        opt.textContent = t.label;
+        transSelect.appendChild(opt);
+      });
+      if ([...transSelect.options].some(o => o.value === prevTransVal)) transSelect.value = prevTransVal;
+
+      renderStatusPairTable();
+
+      const activeSlotNums = comp.slots.map(s => s.slot);
+      const head = document.getElementById('diffMatrixHead');
+      head.innerHTML = `<tr>
+        <th class="px-3 py-2 text-left font-bold">Shipment ID</th>
+        <th class="px-3 py-2 text-center font-bold">Kategori</th>
+        ${activeSlotNums.map(s => `<th class="px-3 py-2 text-left font-bold">Update #${s}</th>`).join('')}
+        <th class="px-3 py-2 text-center font-bold">Perubahan Terakhir</th>
+      </tr>`;
+
+      const filterType = document.getElementById('filterDiffType').value;
+      const search = (document.getElementById('searchDiffResi').value || '').toUpperCase().trim();
+      const btnClearPair = document.getElementById('btnClearPair');
+      btnClearPair.classList.toggle('hidden', !activePairFilter);
+
+      filteredDiffRows = (comp.rows || []).filter(r => {
+        if (activePairFilter) {
+          const matchPair = r.fromStatus === activePairFilter.fromStatus && r.toStatus === activePairFilter.toStatus;
+          if (!matchPair) return false;
+        } else {
+          const matchType = filterType === 'ALL'
+            ? true
+            : filterType === 'CHANGED'
+              ? r.diffType !== 'Tetap'
+              : r.diffType === filterType;
+          if (!matchType) return false;
+        }
+        return !search || r.id.toUpperCase().includes(search);
+      });
+
+      const body = document.getElementById('diffMatrixBody');
+      body.innerHTML = filteredDiffRows.slice(0, 400).map(r => {
+        const badgeColor = r.diffType === 'Status Berubah' ? 'bg-amber-100 text-amber-800'
+          : r.diffType === 'Baru Masuk' ? 'bg-emerald-100 text-emerald-800'
+          : r.diffType === 'Keluar' ? 'bg-rose-100 text-rose-800'
+          : r.diffType === 'Aging Berubah' ? 'bg-blue-100 text-blue-800'
+          : 'bg-slate-100 text-slate-600';
+
+        const cells = activeSlotNums.map(s => {
+          const cell = r.slots?.[s];
+          if (!cell) return '<td class="px-3 py-1.5 text-slate-300">-</td>';
+          return `<td class="px-3 py-1.5 text-slate-700"><span class="font-medium">${cell.status}</span> <span class="text-slate-400">(${cell.rangeAging})</span></td>`;
+        }).join('');
+
+        return `<tr class="hover:bg-slate-50">
+          <td class="px-3 py-1.5 font-mono font-semibold text-slate-800">${r.id}</td>
+          <td class="px-3 py-1.5 text-center text-emerald-700 font-semibold">${r.kategoriStation}</td>
+          ${cells}
+          <td class="px-3 py-1.5 text-center"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${badgeColor}">${r.diffType}</span></td>
+        </tr>`;
+      }).join('');
+
+      const pairNote = activePairFilter ? ` • Filter A→B: ${activePairFilter.fromStatus} → ${activePairFilter.toStatus}` : '';
+      document.getElementById('diffCountInfo').textContent =
+        `Menampilkan ${Math.min(filteredDiffRows.length, 400).toLocaleString('id-ID')} dari ${filteredDiffRows.length.toLocaleString('id-ID')} baris diff${pairNote}` +
+        (comp.truncated ? ' (matriks server dibatasi 2.500 resi teratas)' : '');
+
+      renderKpiChangeSummary(comp.kpiSummary || {});
+    }
+
+    function renderStatusPairTable() {
+      const pairs = latestDailyComparison?.statusTransitions || [];
+      const fTrans = document.getElementById('filterPairTransition').value;
+      const search = (document.getElementById('searchPairStatus').value || '').toUpperCase().trim();
+
+      filteredPairRows = pairs.filter(p => {
+        const matchTrans = fTrans === 'ALL' || p.transition === fTrans;
+        const matchSearch = !search ||
+          p.fromStatus.toUpperCase().includes(search) ||
+          p.toStatus.toUpperCase().includes(search);
+        return matchTrans && matchSearch;
+      });
+
+      const totalCount = filteredPairRows.reduce((acc, p) => acc + p.count, 0);
+      const body = document.getElementById('statusPairBody');
+
+      if (filteredPairRows.length === 0) {
+        body.innerHTML = '<tr><td colspan="5" class="px-3 py-3 text-center text-slate-400">Belum ada perubahan status A &rarr; B.</td></tr>';
+        return;
+      }
+
+      body.innerHTML = filteredPairRows.slice(0, 50).map(p => {
+        const pct = totalCount > 0 ? ((p.count / totalCount) * 100).toFixed(1) : '0.0';
+        const isActive = activePairFilter &&
+          activePairFilter.fromStatus === p.fromStatus &&
+          activePairFilter.toStatus === p.toStatus;
+        const safeFrom = p.fromStatus.replace(/'/g, "\\'");
+        const safeTo = p.toStatus.replace(/'/g, "\\'");
+        return `
+          <tr onclick="applyPairDrilldown('${safeFrom}', '${safeTo}')" class="cursor-pointer ${isActive ? 'bg-indigo-50 font-semibold' : 'hover:bg-slate-50'}">
+            <td class="px-3 py-1.5 text-slate-600">${p.transition}</td>
+            <td class="px-3 py-1.5 text-slate-800">${p.fromStatus}</td>
+            <td class="px-3 py-1.5 text-indigo-700 font-medium">${p.toStatus}</td>
+            <td class="px-3 py-1.5 text-right font-bold text-slate-900">${p.count.toLocaleString('id-ID')}</td>
+            <td class="px-3 py-1.5 text-right text-slate-500">${pct}%</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function applyPairDrilldown(fromStatus, toStatus) {
+      activePairFilter = { fromStatus, toStatus };
+      renderDailyComparison();
+    }
+
+    function clearPairDrilldown() {
+      activePairFilter = null;
+      renderDailyComparison();
+    }
+
+    function renderKpiChangeSummary(kpi) {
+      const net = kpi.netFlow || 0;
+      const delta = kpi.deltaBacklog || 0;
+      document.getElementById('kpiDiffStatus').textContent = (kpi.totalStatusChanges || 0).toLocaleString('id-ID');
+      document.getElementById('kpiDiffNetFlow').textContent = (net > 0 ? '+' : '') + net.toLocaleString('id-ID');
+      document.getElementById('kpiDiffOver72').textContent = (kpi.over72Count || 0).toLocaleString('id-ID');
+      document.getElementById('kpiDiffDeltaTotal').textContent = (delta > 0 ? '+' : '') + delta.toLocaleString('id-ID');
+
+      const tbody = document.getElementById('kpiSlotTableBody');
+      const slotTotals = kpi.slotTotals || [];
+      if (slotTotals.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="px-3 py-3 text-center text-slate-400">Belum ada data slot.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = slotTotals.map(s => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-3 py-2 text-left font-bold text-slate-800">Update #${s.slot}</td>
+          <td class="px-3 py-2 text-center text-slate-500">${s.updatedAt || '-'}</td>
+          <td class="px-3 py-2 font-semibold">${s.total.toLocaleString('id-ID')}</td>
+          <td class="px-3 py-2 text-rose-700 font-semibold">${s.over72.toLocaleString('id-ID')}</td>
+          <td class="px-3 py-2 text-red-800 font-bold">${s.over10.toLocaleString('id-ID')}</td>
+          <td class="px-3 py-2 text-indigo-700 font-semibold">${s.packedOver72.toLocaleString('id-ID')}</td>
+          <td class="px-3 py-2 text-amber-700 font-semibold">${s.unmatched.toLocaleString('id-ID')}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById('tableBody');
+      const fKat = checkedValues('filterKategori');
+      const fRange = checkedValues('filterRange');
+      const fStatus = checkedValues('filterStatus');
+      const search = document.getElementById('searchResi').value.toUpperCase().trim();
+
+      filteredDetails = allDetails.filter(item => {
+        const matchKat = fKat.has(item.kategoriStation);
+        const matchRange = fRange.has(item.rangeAging);
+        const matchStatus = fStatus.has(item.status);
+        const matchSearch = (!search ||
+          item.id.toUpperCase().includes(search) ||
+          item.operator.toUpperCase().includes(search) ||
+          item.destStation.toUpperCase().includes(search));
+        return matchKat && matchRange && matchStatus && matchSearch;
+      });
+
+      tbody.innerHTML = '';
+      const limit = 500;
+      const rows = [];
+      filteredDetails.slice(0, limit).forEach(item => {
+        const isNotFound = item.status === 'Tidak Ditemukan';
+        rows.push(`
+          <tr class="hover:bg-slate-50">
+            <td class="px-3 py-2 font-mono font-semibold text-slate-800">${item.id}</td>
+            <td class="px-3 py-2 ${isNotFound ? 'text-rose-600 font-bold' : 'text-slate-700'}">${item.status}</td>
+            <td class="px-3 py-2 text-slate-600">${item.pickupTime}</td>
+            <td class="px-3 py-2 text-slate-600">${item.destStation}</td>
+            <td class="px-3 py-2 text-slate-600">${item.agingTime}</td>
+            <td class="px-3 py-2 text-slate-600">${item.operator}</td>
+            <td class="px-3 py-2 text-slate-600">${item.workstation}</td>
+            <td class="px-3 py-2 text-center font-bold text-blue-700">${item.dayStuck}</td>
+            <td class="px-3 py-2 text-center font-semibold text-slate-800">${item.rangeAging}</td>
+            <td class="px-3 py-2 text-center text-slate-600">${item.monthly}</td>
+            <td class="px-3 py-2 text-center font-bold text-emerald-700">${item.kategoriStation}</td>
+          </tr>
+        `);
+      });
+      tbody.innerHTML = rows.join('');
+
+      document.getElementById('tableCount').textContent =
+        filteredDetails.length > limit
+          ? `Menampilkan ${limit} dari ${filteredDetails.length.toLocaleString('id-ID')} data hasil filter (Download CSV akan mengunduh seluruhnya)`
+          : `Menampilkan ${filteredDetails.length.toLocaleString('id-ID')} data`;
+    }
+
+    function escapeCSVCell(val) {
+      const str = (val === null || val === undefined) ? '' : String(val);
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+
+    function downloadStatusPairCSV() {
+      if (!filteredPairRows || filteredPairRows.length === 0) {
+        showMessage('Tidak ada data transisi A→B untuk diunduh.', true);
+        return;
+      }
+      const headers = ['Transisi', 'Status Asal (A)', 'Status Tujuan (B)', 'Jumlah Resi'];
+      const lines = [
+        headers.map(escapeCSVCell).join(','),
+        ...filteredPairRows.map(p => [p.transition, p.fromStatus, p.toStatus, p.count].map(escapeCSVCell).join(','))
+      ];
+      const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      const today = latestDailyComparison?.date || new Date().toISOString().slice(0, 10);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `rekap_status_A_to_B_${today}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function downloadDailyDiffCSV() {
+      if (!filteredDiffRows || filteredDiffRows.length === 0) {
+        showMessage('Tidak ada data diff untuk diunduh.', true);
+        return;
+      }
+      const activeSlotNums = (latestDailyComparison?.slots || []).map(s => s.slot);
+      const headers = ['Shipment ID', 'Kategori Station', ...activeSlotNums.map(s => `Update #${s}`), 'Perubahan Terakhir'];
+      const lines = [
+        headers.map(escapeCSVCell).join(','),
+        ...filteredDiffRows.map(r => {
+          const slotVals = activeSlotNums.map(s => {
+            const c = r.slots?.[s];
+            return c ? `${c.status} (${c.rangeAging})` : '-';
+          });
+          return [r.id, r.kategoriStation, ...slotVals, r.diffType].map(escapeCSVCell).join(',');
+        })
+      ];
+      const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      const today = latestDailyComparison?.date || new Date().toISOString().slice(0, 10);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `diff_update_harian_${today}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function downloadFilteredCSV() {
+      if (!filteredDetails || filteredDetails.length === 0) {
+        showMessage('Tidak ada data hasil filter untuk diunduh.', true);
+        return;
+      }
+
+      const headers = [
+        'Shipment ID', 'New Status', 'Latest Pickup Time', 'Destination Station',
+        'Aging Time', 'Latest Operator', 'Latest Workstation', 'Day Stuck',
+        'REAL RANGE AGING', 'Monthly', 'Kategori Station'
+      ];
+
+      const lines = [
+        headers.map(escapeCSVCell).join(','),
+        ...filteredDetails.map(item => [
+          item.id, item.status, item.pickupTime, item.destStation,
+          item.agingTime, item.operator, item.workstation, item.dayStuck,
+          item.rangeAging, item.monthly, item.kategoriStation
+        ].map(escapeCSVCell).join(','))
+      ];
+
+      const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      const today = new Date().toISOString().slice(0, 10);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `detail_backlog_${today}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+  </script>
+  <script>
+    // cocokkan kolom file >48 Hours dan buang baris kosong
+    function prepareStuckRows(rows) {
+      const head = (rows[0] || []).map(h => String(h).trim().toLowerCase());
+      const id = head.indexOf('shipment_id');
+      const missing = ['shipment_id', 'soc_receive_timestamp', 'points'].filter(c => !head.includes(c));
+      if (missing.length) throw new Error('Kolom tidak ditemukan: ' + missing.join(', '));
+      head[id] = 'Shipment ID';
+      return [head, ...rows.slice(1).filter(r => String(r[id] || '').trim())];
+    }
+    function renderPointsPivot(details) {
+      const map = new Map();
+      details.forEach(d => {
+        const v = map.get(d.status) || [0, 0];
+        v[0] += 1; v[1] += d.points || 0;
+        map.set(d.status, v);
+      });
+      const cells = (name, v) => {
+        const tr = document.createElement('tr');
+        [name, v[0].toLocaleString('id-ID'), v[1].toLocaleString('id-ID')].forEach((text, i) => {
+          const td = document.createElement('td');
+          td.className = 'px-3 py-2' + (i ? ' text-right' : '');
+          td.textContent = text;
+          tr.appendChild(td);
+        });
+        return tr;
+      };
+      document.getElementById('pointsBody').replaceChildren(...[...map].sort((a, b) => b[1][0] - a[1][0]).map(([k, v]) => cells(k, v)));
+      document.getElementById('pointsFoot').replaceChildren(cells('Grand Total', [details.length, details.reduce((s, d) => s + (d.points || 0), 0)]));
+    }
+    function countLegend(chart) {
+      const data = chart.data.datasets[0].data;
+      const total = data.reduce((a, b) => a + b, 0);
+      return chart.data.labels.map((name, i) => ({
+        text: `${name}: ${data[i].toLocaleString('id-ID')} resi (${total ? (data[i] / total * 100).toFixed(1) : 0}%)`,
+        fillStyle: CHART_COLORS[i % CHART_COLORS.length], strokeStyle: '#fff',
+        hidden: !chart.getDataVisibility(i), index: i
+      }));
+    }
+    // tinggi grafik mengikuti jumlah baris legenda
+    function fitChart(ctx, n) { ctx.canvas.parentNode.style.height = (260 + n * 22) + 'px'; }
+    function checkedValues(id) {
+      const box = document.getElementById(id);
+      const all = box.querySelectorAll('input');
+      const values = new Set([...all].filter(i => i.checked).map(i => i.value));
+      box.querySelector('.filter-label').textContent = values.size === all.length ? box.dataset.all : `${values.size} dipilih`;
+      return values;
+    }
+    function fillStatusFilter(statuses) {
+      const list = document.querySelector('#filterStatus .filter-list');
+      list.innerHTML = '';
+      statuses.forEach(st => {
+        const label = document.createElement('label');
+        label.className = 'flex items-center gap-2 px-2 py-1 rounded hover:bg-slate-50 cursor-pointer';
+        const input = Object.assign(document.createElement('input'), { type: 'checkbox', value: st, checked: true, onchange: () => renderTable() });
+        const text = document.createElement('span');
+        text.textContent = st;
+        label.append(input, text);
+        list.appendChild(label);
+      });
+    }
+    function toggleDetailFilter(id) {
+      document.querySelectorAll('.detail-filter').forEach(f => {
+        const menu = f.querySelector('.filter-menu');
+        if (f.id === id) menu.classList.toggle('hidden'); else menu.classList.add('hidden');
+      });
+    }
+    function setDetailFilter(id, checked) {
+      document.querySelectorAll(`#${id} input`).forEach(i => { i.checked = checked; });
+      renderTable();
+    }
+    document.addEventListener('click', e => {
+      document.querySelectorAll('.detail-filter').forEach(f => {
+        if (!f.contains(e.target)) f.querySelector('.filter-menu').classList.add('hidden');
+      });
+    });
+  </script>
+</body>
+</html>
