@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard EHA processing Tamalanrea DC</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&display=swap">
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font-family:"Google Sans",Roboto,system-ui,sans-serif;background:#F8FAFD;color:#1F1F1F}
+button,input{font:inherit}button{border:0;border-radius:999px;padding:10px 18px;cursor:pointer;background:#0B57D0;color:#fff}
+#login{min-height:100vh;display:grid;place-items:center;padding:16px}
+.card{background:#fff;border-radius:16px;box-shadow:0 1px 3px #0003;padding:20px;margin-bottom:16px;overflow-x:auto}
+#login .card{width:min(380px,100%)}
+input{width:100%;padding:10px;margin:12px 0;border:1px solid #747775;border-radius:8px}
+#app{display:flex;height:100vh}
+nav{width:230px;flex:none;background:#fff;box-shadow:1px 0 3px #0002;padding:16px;display:flex;flex-direction:column;gap:6px}
+nav h1{font-size:17px;margin:0 0 12px}
+nav button{background:none;color:#1F1F1F;text-align:left}
+nav button[aria-current]{background:#D3E3FD;color:#041E49;font-weight:700}
+main{flex:1;min-width:0;overflow:auto}#home{padding:20px}iframe{width:100%;height:100%;border:0;display:block}
+.kpi{display:inline-block;background:#D3E3FD;border-radius:12px;padding:12px 24px;margin:0 8px 12px 0}
+.kpi b{display:block;font-size:30px}.kpi.g{background:#CEEAD6}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px;border-bottom:1px solid #E1E3E1;text-align:right;white-space:nowrap}
+th{background:#D3E3FD}td:first-child,th:first-child{text-align:left}tr.total td{font-weight:700}
+@media(max-width:700px){#app{flex-direction:column}nav{width:auto;flex-direction:row;overflow-x:auto;padding:8px}nav h1{display:none}nav button{white-space:nowrap}main{min-height:0}}
+</style></head><body>
+<div id="login"><form class="card" id="form">
+  <h2>Dashboard EHA processing Tamalanrea DC</h2>
+  <input type="password" id="pass" placeholder="Kata sandi" aria-label="Kata sandi" required>
+  <button>Masuk</button><p id="msg" role="status"></p>
+</form></div>
+<div id="app" hidden>
+  <nav>
+    <h1>Dashboard EHA processing Tamalanrea DC</h1>
+    <button data-page="home" aria-current="page">Dashboard</button>
+    <button data-page="mm">Backlog MM</button>
+    <button data-page="stuck">Stuck &gt;48 Hours</button>
+    <button id="out">Keluar</button>
+  </nav>
+  <main id="main">
+    <div id="home">
+      <p><button id="reload">Muat ulang data</button> <span id="time"></span></p>
+      <section class="card"><h2>KPI Backlog MM</h2><div id="mm">Memuat…</div></section>
+      <section class="card"><h2>KPI Stuck &gt;48 Hours</h2><div id="stuck">Memuat…</div></section>
+    </div>
+  </main>
+</div>
+<script src="config.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const AGING = ['< 1 Hari', '1 - 2 Hari', '2 - 5 Hari', '5 - 10 Hari', '> 10 Hari'];
+const num = n => Number(n || 0).toLocaleString('id-ID');
+
+async function get(app, token) {
+  const res = await fetch(EHA_URLS[app], { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ action: 'getBacklogData', token }) });
+  const out = await res.json();
+  if (!out.ok) throw new Error(out.error === 'TOKEN_SALAH' ? 'Kata sandi salah.' : out.error);
+  return out.data;
+}
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+function table(head, rows) {
+  const t = el('table');
+  [head, ...rows].forEach((r, i) => {
+    const tr = el('tr', undefined, i && i === rows.length ? 'total' : '');
+    r.forEach(c => tr.appendChild(el(i ? 'td' : 'th', typeof c === 'number' ? num(c) : c)));
+    t.appendChild(tr);
+  });
+  return t;
+}
+function kpi(label, value, cls) {
+  const d = el('div', label, 'kpi ' + (cls || ''));
+  d.appendChild(el('b', num(value)));
+  return d;
+}
+function showMM(d) {
+  if (!d.details) { $('mm').textContent = d.message || 'Belum ada data.'; return; }
+  const rows = Object.entries(d.pivotAll || {}).map(([s, v]) => {
+    const c = AGING.map(a => v[a] || 0);
+    return [s, ...c, c.reduce((x, y) => x + y, 0)];
+  });
+  const total = ['Grand Total', ...[1, 2, 3, 4, 5, 6].map(i => rows.reduce((x, r) => x + r[i], 0))];
+  $('mm').replaceChildren(kpi('Total Resi MM Backlog', d.totalBacklog), table(['New Status', ...AGING, 'Total'], [...rows, total]));
+}
+function showStuck(d) {
+  if (!d.details) { $('stuck').textContent = d.message || 'Belum ada data.'; return; }
+  const map = {};
+  let points = 0;
+  d.details.forEach(x => {
+    const v = map[x.status] || (map[x.status] = [0, 0]);
+    v[0]++; v[1] += x.points || 0; points += x.points || 0;
+  });
+  const rows = Object.entries(map).sort((a, b) => b[1][0] - a[1][0]).map(([s, v]) => [s, ...v]);
+  $('stuck').replaceChildren(kpi('Total Resi Stuck', d.details.length), kpi('Total Poin Stuck', points, 'g'),
+    table(['New Status', 'Jumlah Resi', 'Jumlah Poin'], [...rows, ['Grand Total', d.details.length, points]]));
+}
+// kedua aplikasi dimuat terpisah, kegagalan satu tidak menghentikan yang lain
+async function load(token) {
+  const results = await Promise.allSettled([get('mm', token), get('stuck', token)]);
+  if (results.every(r => r.status === 'rejected')) throw results[0].reason;
+  [['mm', 'token', showMM], ['stuck', 'token48', showStuck]].forEach(([app, key, show], i) => {
+    const r = results[i];
+    if (r.status === 'fulfilled') { sessionStorage.setItem(key, token); show(r.value); }
+    else $(app).textContent = 'Gagal memuat: ' + r.reason.message;
+  });
+  $('time').textContent = 'Diperbarui ' + new Date().toLocaleTimeString('id-ID');
+  $('login').hidden = true; $('app').hidden = false;
+}
+async function start(token) {
+  $('msg').textContent = 'Memeriksa…';
+  try { await load(token); } catch (e) { $('msg').textContent = e.message; }
+}
+$('form').onsubmit = e => { e.preventDefault(); start($('pass').value); };
+$('reload').onclick = async () => {
+  $('time').textContent = 'Memuat…';
+  try { await load(sessionStorage.getItem('token') || sessionStorage.getItem('token48')); }
+  catch (e) { $('time').textContent = 'Gagal memuat: ' + e.message; }
+};
+$('out').onclick = () => { sessionStorage.clear(); location.reload(); };
+document.querySelectorAll('[data-page]').forEach(b => b.onclick = () => {
+  const page = b.dataset.page;
+  document.querySelectorAll('[data-page]').forEach(x => x.toggleAttribute('aria-current', x === b));
+  $('home').hidden = page !== 'home';
+  if (page !== 'home' && !$('frame-' + page)) {
+    const f = el('iframe'); f.id = 'frame-' + page; f.title = b.textContent; f.src = page + '/index.html';
+    $('main').appendChild(f);
+  }
+  document.querySelectorAll('iframe').forEach(f => { f.hidden = f.id !== 'frame-' + page; });
+});
+const saved = sessionStorage.getItem('token') || sessionStorage.getItem('token48');
+if (saved) start(saved);
+</script></body></html>
