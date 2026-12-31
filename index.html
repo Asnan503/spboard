@@ -12,17 +12,91 @@ button,input{font:inherit}button{border:0;border-radius:999px;padding:10px 18px;
 #login .card{width:min(380px,100%)}
 input{width:100%;padding:10px;margin:12px 0;border:1px solid #747775;border-radius:8px}
 #app{display:flex;height:100vh}
-nav{width:230px;flex:none;background:#fff;box-shadow:1px 0 3px #0002;padding:16px;display:flex;flex-direction:column;gap:6px}
-nav h1{font-size:17px;margin:0 0 12px}
-nav button{background:none;color:#1F1F1F;text-align:left}
-nav button[aria-current]{background:#D3E3FD;color:#041E49;font-weight:700}
+
+/* Side Navigation - Mode Expanding & Tema Gelap */
+nav{
+  width:240px;
+  flex:none;
+  background:#1E293B;
+  color:#E2E8F0;
+  box-shadow:2px 0 6px #0002;
+  padding:14px 10px;
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  transition:width .22s ease;
+  overflow:hidden;
+}
+nav.collapsed{width:68px}
+.nav-head{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding:0 4px 14px;
+  margin-bottom:6px;
+  border-bottom:1px solid #334155;
+}
+nav h1{
+  font-size:15px;
+  margin:0;
+  color:#F8FAFC;
+  line-height:1.25;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  transition:opacity .15s ease;
+}
+nav.collapsed h1{display:none}
+#toggleNav{
+  background:#334155;
+  color:#F8FAFC;
+  border-radius:10px;
+  padding:8px;
+  min-width:40px;
+  height:40px;
+  display:grid;
+  place-items:center;
+  flex:none;
+}
+#toggleNav:hover{background:#475569}
+nav button:not(#toggleNav){
+  background:none;
+  color:#CBD5E1;
+  text-align:left;
+  border-radius:10px;
+  padding:10px 12px;
+  display:flex;
+  align-items:center;
+  gap:12px;
+  white-space:nowrap;
+  transition:background .15s ease,color .15s ease;
+}
+nav button:not(#toggleNav):hover{background:#334155;color:#fff}
+nav button[aria-current]{background:#0B57D0;color:#fff;font-weight:700}
+nav button svg{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav.collapsed button:not(#toggleNav){justify-content:center;padding:10px}
+nav.collapsed .nav-label{display:none}
+#out{margin-top:auto}
+#out:hover{background:#7F1D1D!important;color:#FECACA!important}
+
 main{flex:1;min-width:0;overflow:auto}#home{padding:20px}iframe{width:100%;height:100%;border:0;display:block}
 .kpi{display:inline-block;background:#D3E3FD;border-radius:12px;padding:12px 24px;margin:0 8px 12px 0}
 .kpi b{display:block;font-size:30px}.kpi.g{background:#CEEAD6}
 table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{padding:8px;border-bottom:1px solid #E1E3E1;text-align:right;white-space:nowrap}
 th{background:#D3E3FD}td:first-child,th:first-child{text-align:left}tr.total td{font-weight:700}
-@media(max-width:700px){#app{flex-direction:column}nav{width:auto;flex-direction:row;overflow-x:auto;padding:8px}nav h1{display:none}nav button{white-space:nowrap}main{min-height:0}}
+
+@media(max-width:700px){
+  #app{flex-direction:column}
+  nav,nav.collapsed{width:auto;flex-direction:row;align-items:center;overflow-x:auto;padding:8px}
+  .nav-head{border-bottom:0;margin:0;padding:0}
+  nav h1,#toggleNav{display:none}
+  nav button:not(#toggleNav){white-space:nowrap;padding:8px 12px}
+  nav.collapsed .nav-label{display:inline}
+  #out{margin-top:0;margin-left:auto}
+  main{min-height:0}
+}
+
 #home{height:100%;display:flex;flex-direction:column;gap:10px;padding:12px}
 #home p{margin:0;font-size:12px}#home button{padding:6px 14px}
 .grid{flex:1;min-height:0;display:grid;grid-template-columns:2fr 3fr;gap:10px}
@@ -38,12 +112,29 @@ th{background:#D3E3FD}td:first-child,th:first-child{text-align:left}tr.total td{
   <button>Masuk</button><p id="msg" role="status"></p>
 </form></div>
 <div id="app" hidden>
-  <nav>
-    <h1>Dashboard EHA processing Tamalanrea DC</h1>
-    <button data-page="home" aria-current="page">Dashboard</button>
-    <button data-page="mm">Backlog MM</button>
-    <button data-page="stuck">Stuck &gt;48 Hours</button>
-    <button id="out">Keluar</button>
+  <nav id="sidebar">
+    <div class="nav-head">
+      <button type="button" id="toggleNav" title="Buka/Tutup Menu" aria-label="Buka atau tutup menu">
+        <svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+      </button>
+      <h1>EHA Tamalanrea DC</h1>
+    </div>
+    <button data-page="home" aria-current="page" title="Dashboard">
+      <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+      <span class="nav-label">Dashboard</span>
+    </button>
+    <button data-page="mm" title="Backlog MM">
+      <svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12"/></svg>
+      <span class="nav-label">Backlog MM</span>
+    </button>
+    <button data-page="stuck" title="Stuck >48 Hours">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+      <span class="nav-label">Stuck &gt;48 Hours</span>
+    </button>
+    <button id="out" title="Keluar">
+      <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg>
+      <span class="nav-label">Keluar</span>
+    </button>
   </nav>
   <main id="main">
     <div id="home">
@@ -60,6 +151,9 @@ th{background:#D3E3FD}td:first-child,th:first-child{text-align:left}tr.total td{
 const $ = id => document.getElementById(id);
 const AGING = ['< 1 Hari', '1 - 2 Hari', '2 - 5 Hari', '5 - 10 Hari', '> 10 Hari'];
 const num = n => Number(n || 0).toLocaleString('id-ID');
+
+// Toggle expand/collapse sidebar
+$('toggleNav').onclick = () => $('sidebar').classList.toggle('collapsed');
 
 async function get(app, token) {
   const res = await fetch(EHA_URLS[app], { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
