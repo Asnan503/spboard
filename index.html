@@ -98,15 +98,51 @@ th{background:#D3E3FD}td:first-child,th:first-child{text-align:left}tr.total td{
 .link-item:hover{background:#EFF6FF;border-color:#93C5FD;color:#0B57D0;transform:translateY(-1px)}
 .link-item svg{width:15px;height:15px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.65}
 
+/* Mobile Floating Bottom Tab Bar ala WA */
 @media(max-width:700px){
   #app{flex-direction:column}
-  nav,nav.collapsed{width:auto;flex-direction:row;align-items:center;overflow-x:auto;padding:8px}
-  .nav-head{border-bottom:0;margin:0;padding:0}
-  nav h1,#toggleNav{display:none}
-  nav button:not(#toggleNav){white-space:nowrap;padding:8px 12px}
-  nav.collapsed .nav-label{display:inline}
-  #out{margin-top:0;margin-left:auto}
-  main{min-height:0}
+  main{flex:1;min-height:0;padding-bottom:92px}
+  nav,nav.collapsed{
+    position:fixed;
+    left:12px;
+    right:12px;
+    bottom:calc(12px + env(safe-area-inset-bottom));
+    z-index:1000;
+    width:auto;
+    flex-direction:row;
+    align-items:center;
+    justify-content:space-around;
+    gap:4px;
+    padding:8px 10px;
+    border-radius:999px;
+    background:#1E293B;
+    box-shadow:0 8px 24px rgba(15,23,42,.35);
+    overflow:hidden;
+  }
+  .nav-head,nav h1,#toggleNav{display:none}
+  nav button:not(#toggleNav),nav.collapsed button:not(#toggleNav){
+    flex:1;
+    min-width:0;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:3px;
+    padding:8px 4px;
+    border-radius:999px;
+    font-size:10px;
+    font-weight:500;
+    text-align:center;
+    white-space:nowrap;
+  }
+  nav button svg{width:20px;height:20px}
+  nav.collapsed .nav-label,.nav-label{
+    display:block;
+    max-width:100%;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  nav button[aria-current]{background:#0B57D0;color:#fff}
+  #out{margin-top:0;margin-left:0}
 }
 
 #home{height:100%;display:flex;flex-direction:column;gap:10px;padding:12px}
@@ -120,7 +156,8 @@ th{background:#D3E3FD}td:first-child,th:first-child{text-align:left}tr.total td{
 </style><script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script></head><body>
 <div id="login"><form class="card" id="form">
   <h2>Dashboard EHA processing Tamalanrea DC</h2>
-  <input type="password" id="pass" placeholder="Kata sandi" aria-label="Kata sandi" required>
+  <input type="text" id="user" placeholder="Username" aria-label="Username" autocomplete="username" required>
+  <input type="password" id="pass" placeholder="Kata sandi" aria-label="Kata sandi" autocomplete="current-password" required>
   <button>Masuk</button><p id="msg" role="status"></p>
 </form></div>
 <div id="app" hidden>
@@ -232,11 +269,11 @@ const num = n => Number(n || 0).toLocaleString('id-ID');
 // Toggle expand/collapse sidebar
 $('toggleNav').onclick = () => $('sidebar').classList.toggle('collapsed');
 
-async function get(app, token) {
+async function get(app, user, token) {
   const res = await fetch(EHA_URLS[app], { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ action: 'getBacklogData', token }) });
+    body: JSON.stringify({ action: 'getBacklogData', user, token }) });
   const out = await res.json();
-  if (!out.ok) throw new Error(out.error === 'TOKEN_SALAH' ? 'Kata sandi salah.' : out.error);
+  if (!out.ok) throw new Error(out.error === 'TOKEN_SALAH' ? 'Username atau kata sandi salah.' : out.error);
   return out.data;
 }
 function el(tag, text, cls) {
@@ -298,25 +335,27 @@ function showStuck(d) {
     plugins: [values] });
 }
 // kedua aplikasi dimuat terpisah, kegagalan satu tidak menghentikan yang lain
-async function load(token) {
-  const results = await Promise.allSettled([get('mm', token), get('stuck', token)]);
+async function load(user, token) {
+  const results = await Promise.allSettled([get('mm', user, token), get('stuck', user, token)]);
   if (results.every(r => r.status === 'rejected')) throw results[0].reason;
   [['mm', 'token', showMM], ['stuck', 'token48', showStuck]].forEach(([app, key, show], i) => {
     const r = results[i];
-    if (r.status === 'fulfilled') { sessionStorage.setItem(key, token); show(r.value); }
+    if (r.status === 'fulfilled') { sessionStorage.setItem('user', user); sessionStorage.setItem(key, token); show(r.value); }
     else $(app).textContent = 'Gagal memuat: ' + r.reason.message;
   });
   $('time').textContent = 'Diperbarui ' + new Date().toLocaleTimeString('id-ID');
   $('login').hidden = true; $('app').hidden = false;
 }
-async function start(token) {
+async function start(user, token) {
   $('msg').textContent = 'Memeriksa…';
-  try { await load(token); } catch (e) { $('msg').textContent = e.message; }
+  try { await load(user, token); } catch (e) { $('msg').textContent = e.message; }
 }
-$('form').onsubmit = e => { e.preventDefault(); start($('pass').value); };
+$('form').onsubmit = e => { e.preventDefault(); start($('user').value.trim(), $('pass').value); };
 $('reload').onclick = async () => {
   $('time').textContent = 'Memuat…';
-  try { await load(sessionStorage.getItem('token') || sessionStorage.getItem('token48')); }
+  const user = sessionStorage.getItem('user') || '';
+  const token = sessionStorage.getItem('token') || sessionStorage.getItem('token48');
+  try { await load(user, token); }
   catch (e) { $('time').textContent = 'Gagal memuat: ' + e.message; }
 };
 $('out').onclick = () => { sessionStorage.clear(); location.reload(); };
@@ -331,6 +370,7 @@ document.querySelectorAll('[data-page]').forEach(b => b.onclick = () => {
   }
   document.querySelectorAll('iframe').forEach(f => { f.hidden = f.id !== 'frame-' + page; });
 });
-const saved = sessionStorage.getItem('token') || sessionStorage.getItem('token48');
-if (saved) start(saved);
+const savedUser = sessionStorage.getItem('user');
+const savedToken = sessionStorage.getItem('token') || sessionStorage.getItem('token48');
+if (savedUser && savedToken) start(savedUser, savedToken);
 </script></body></html>
