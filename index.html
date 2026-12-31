@@ -23,7 +23,15 @@ table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{padding:8px;border-bottom:1px solid #E1E3E1;text-align:right;white-space:nowrap}
 th{background:#D3E3FD}td:first-child,th:first-child{text-align:left}tr.total td{font-weight:700}
 @media(max-width:700px){#app{flex-direction:column}nav{width:auto;flex-direction:row;overflow-x:auto;padding:8px}nav h1{display:none}nav button{white-space:nowrap}main{min-height:0}}
-</style></head><body>
+#home{height:100%;display:flex;flex-direction:column;gap:10px;padding:12px}
+#home p{margin:0;font-size:12px}#home button{padding:6px 14px}
+.grid{flex:1;min-height:0;display:grid;grid-template-columns:2fr 3fr;gap:10px}
+.grid .card{margin:0;padding:14px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.grid h2{font-size:15px;margin:0 0 8px}.grid .card>div{flex:1;min-height:0;display:flex;flex-direction:column}
+.grid .kpi{padding:6px 16px;margin:0 8px 8px 0;font-size:12px}.grid .kpi b{font-size:22px}
+.nums{display:flex;flex-wrap:wrap}.chart{position:relative;flex:1;min-height:0}
+@media(max-width:900px){#home{height:auto}.grid{grid-template-columns:1fr}.grid .card{height:420px}}
+</style><script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script></head><body>
 <div id="login"><form class="card" id="form">
   <h2>Dashboard EHA processing Tamalanrea DC</h2>
   <input type="password" id="pass" placeholder="Kata sandi" aria-label="Kata sandi" required>
@@ -40,8 +48,10 @@ th{background:#D3E3FD}td:first-child,th:first-child{text-align:left}tr.total td{
   <main id="main">
     <div id="home">
       <p><button id="reload">Muat ulang data</button> <span id="time"></span></p>
-      <section class="card"><h2>KPI Backlog MM</h2><div id="mm">Memuat…</div></section>
-      <section class="card"><h2>KPI Stuck &gt;48 Hours</h2><div id="stuck">Memuat…</div></section>
+      <div class="grid">
+        <section class="card"><h2>Backlog MM per Aging</h2><div id="mm">Memuat…</div></section>
+        <section class="card"><h2>Stuck &gt;48 Hours per Status</h2><div id="stuck">Memuat…</div></section>
+      </div>
     </div>
   </main>
 </div>
@@ -64,28 +74,31 @@ function el(tag, text, cls) {
   if (cls) e.className = cls;
   return e;
 }
-function table(head, rows) {
-  const t = el('table');
-  [head, ...rows].forEach((r, i) => {
-    const tr = el('tr', undefined, i && i === rows.length ? 'total' : '');
-    r.forEach(c => tr.appendChild(el(i ? 'td' : 'th', typeof c === 'number' ? num(c) : c)));
-    t.appendChild(tr);
-  });
-  return t;
-}
 function kpi(label, value, cls) {
   const d = el('div', label, 'kpi ' + (cls || ''));
   d.appendChild(el('b', num(value)));
   return d;
 }
+// isi kartu: angka ringkas di atas, grafik mengisi sisa tinggi
+function draw(id, numbers, config) {
+  $(id).querySelectorAll('canvas').forEach(c => Chart.getChart(c)?.destroy());
+  const top = el('div', undefined, 'nums'), box = el('div', undefined, 'chart'), canvas = el('canvas');
+  top.append(...numbers);
+  box.appendChild(canvas);
+  $(id).replaceChildren(top, box);
+  config.options = { ...config.options, maintainAspectRatio: false };
+  new Chart(canvas, config);
+}
 function showMM(d) {
   if (!d.details) { $('mm').textContent = d.message || 'Belum ada data.'; return; }
-  const rows = Object.entries(d.pivotAll || {}).map(([s, v]) => {
-    const c = AGING.map(a => v[a] || 0);
-    return [s, ...c, c.reduce((x, y) => x + y, 0)];
-  });
-  const total = ['Grand Total', ...[1, 2, 3, 4, 5, 6].map(i => rows.reduce((x, r) => x + r[i], 0))];
-  $('mm').replaceChildren(kpi('Total Resi MM Backlog', d.totalBacklog), table(['New Status', ...AGING, 'Total'], [...rows, total]));
+  const data = AGING.map(a => Object.values(d.pivotAll || {}).reduce((x, v) => x + (v[a] || 0), 0));
+  const total = data.reduce((x, y) => x + y, 0);
+  draw('mm', [kpi('Total Resi MM Backlog', d.totalBacklog)], { type: 'pie',
+    data: { labels: AGING, datasets: [{ data, backgroundColor: ['#A8DAB5', '#A8C7FA', '#FDE293', '#FDCFA8', '#F6AEA9'] }] },
+    options: { plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, generateLabels: chart => AGING.map((a, i) => ({
+      text: `${a}: ${num(data[i])} resi (${total ? (data[i] / total * 100).toFixed(1) : 0}%)`,
+      fillStyle: chart.data.datasets[0].backgroundColor[i], strokeStyle: '#fff', index: i,
+      hidden: !chart.getDataVisibility(i) })) } } } } });
 }
 function showStuck(d) {
   if (!d.details) { $('stuck').textContent = d.message || 'Belum ada data.'; return; }
@@ -95,9 +108,23 @@ function showStuck(d) {
     const v = map[x.status] || (map[x.status] = [0, 0]);
     v[0]++; v[1] += x.points || 0; points += x.points || 0;
   });
-  const rows = Object.entries(map).sort((a, b) => b[1][0] - a[1][0]).map(([s, v]) => [s, ...v]);
-  $('stuck').replaceChildren(kpi('Total Resi Stuck', d.details.length), kpi('Total Poin Stuck', points, 'g'),
-    table(['New Status', 'Jumlah Resi', 'Jumlah Poin'], [...rows, ['Grand Total', d.details.length, points]]));
+  const rows = Object.entries(map).sort((a, b) => b[1][0] - a[1][0]);
+  // angka di ujung tiap batang
+  const values = { id: 'values', afterDatasetsDraw(chart) {
+    const c = chart.ctx;
+    c.save(); c.font = '10px sans-serif'; c.fillStyle = '#1F1F1F'; c.textBaseline = 'middle';
+    chart.data.datasets.forEach((set, i) => chart.getDatasetMeta(i).data.forEach((bar, j) => {
+      if (chart.isDatasetVisible(i)) c.fillText(num(set.data[j]), bar.x + 4, bar.y);
+    }));
+    c.restore();
+  } };
+  draw('stuck', [kpi('Total Resi Stuck', d.details.length), kpi('Total Poin Stuck', points, 'g')], { type: 'bar',
+    data: { labels: rows.map(r => r[0]), datasets: [
+      { label: 'Resi', data: rows.map(r => r[1][0]), backgroundColor: '#A8C7FA' },
+      { label: 'Poin', data: rows.map(r => r[1][1]), backgroundColor: '#A8DAB5' }] },
+    options: { indexAxis: 'y', scales: { x: { grace: '12%' }, y: { ticks: { autoSkip: false, font: { size: 10 } } } },
+      plugins: { legend: { position: 'bottom' } } },
+    plugins: [values] });
 }
 // kedua aplikasi dimuat terpisah, kegagalan satu tidak menghentikan yang lain
 async function load(token) {
