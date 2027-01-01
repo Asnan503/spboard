@@ -10,7 +10,7 @@
     const res = await fetch(window.API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(Object.assign({ action, token }, payload))
+      body: JSON.stringify(Object.assign({ action, user: sessionStorage.getItem('user') || '', token }, payload))
     });
     const out = await res.json();
     if (!out.ok) {

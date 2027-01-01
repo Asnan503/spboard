@@ -30,61 +30,52 @@
 
   <main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
 
-    <!-- Panel Import (Dilipat secara default) -->
-    <details id="importPanel" class="bg-white rounded-xl shadow-sm border border-slate-200 group">
-      <summary class="p-5 cursor-pointer list-none flex items-center justify-between select-none">
-        <h2 class="text-base font-bold text-slate-800 flex items-center">
-          <i class="fa-solid fa-file-import text-emerald-600 mr-2 text-lg"></i>Import / Update Data
-        </h2>
-        <span class="text-xs font-semibold text-slate-500 flex items-center gap-1.5">
-          <span class="group-open:hidden">Klik untuk membuka</span>
-          <span class="hidden group-open:inline">Klik untuk menutup</span>
-          <i class="fa-solid fa-chevron-down transition-transform group-open:rotate-180"></i>
-        </span>
-      </summary>
+    <!-- Panel Import -->
+    <section class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-5">
+      <h2 class="text-base font-bold text-slate-800 flex items-center">
+        <i class="fa-solid fa-file-import text-emerald-600 mr-2 text-lg"></i>Import / Update Data
+      </h2>
 
-      <div class="px-5 pb-5 pt-1 border-t border-slate-100 space-y-5">
-        <!-- Tahap 1: Master Excel + Generator Batch -->
-        <div class="border border-dashed border-blue-300 p-4 rounded-lg bg-blue-50/40">
-          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div>
-              <label class="block text-sm font-bold text-slate-800 mb-0.5">Tahap 1: Upload Master Data MM Backlog (.xlsx)</label>
-              <p class="text-xs text-slate-500">Membaca kolom <b>Shipmemt ID</b>, menghapus duplikat, dan membagi per 3.000 ID.</p>
-            </div>
-            <input type="file" id="fileMaster" accept=".xlsx, .xls" onchange="handleMasterSelect()" class="block text-sm text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer">
+      <!-- Tahap 1: Master Excel + Generator Batch -->
+      <div class="border border-dashed border-blue-300 p-4 rounded-lg bg-blue-50/40">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <label class="block text-sm font-bold text-slate-800 mb-0.5">Tahap 1: Upload Master Data MM Backlog (.xlsx)</label>
+            <p class="text-xs text-slate-500">Membaca kolom <b>Shipmemt ID</b>, menghapus duplikat, dan membagi per 3.000 ID.</p>
           </div>
-
-          <div id="batchContainer" class="hidden mt-4 pt-4 border-t border-blue-200">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-              <h3 class="text-xs font-bold uppercase tracking-wider text-blue-900">
-                <i class="fa-solid fa-layer-group mr-1.5"></i>Daftar Batch Shipment ID (Siap Copy)
-              </h3>
-              <span id="batchMetaInfo" class="text-xs font-semibold text-blue-800 bg-blue-100 px-2.5 py-1 rounded-full"></span>
-            </div>
-            <div id="batchCards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
-          </div>
+          <input type="file" id="fileMaster" accept=".xlsx, .xls" onchange="handleMasterSelect()" class="block text-sm text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer">
         </div>
 
-        <!-- Tahap 2: Multi-File CSV Status -->
-        <div class="border border-dashed border-emerald-300 p-4 rounded-lg bg-emerald-50/40">
-          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div>
-              <label class="block text-sm font-bold text-slate-800 mb-0.5">Tahap 2: Upload Data Update Status Facility (.csv)</label>
-              <p class="text-xs text-slate-500">Pilih <b>beberapa file CSV sekaligus</b> (pemisah koma <code>,</code>, struktur sama, ukuran file tidak dibatasi aplikasi).</p>
-              <p id="statusFileCount" class="text-xs text-emerald-700 font-semibold mt-1 hidden"></p>
-            </div>
-            <input type="file" id="fileStatus" accept=".csv,text/csv" multiple onchange="checkFiles()" class="block text-sm text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-emerald-600 file:text-white hover:file:bg-emerald-700 cursor-pointer">
+        <div id="batchContainer" class="hidden mt-4 pt-4 border-t border-blue-200">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-blue-900">
+              <i class="fa-solid fa-layer-group mr-1.5"></i>Daftar Batch Shipment ID (Siap Copy)
+            </h3>
+            <span id="batchMetaInfo" class="text-xs font-semibold text-blue-800 bg-blue-100 px-2.5 py-1 rounded-full"></span>
           </div>
-        </div>
-
-        <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-slate-100">
-          <div id="uploadMessage" class="text-sm font-medium hidden"></div>
-          <button id="btnProcess" type="button" onclick="processAllFiles()" disabled class="w-full sm:w-auto ml-auto bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white px-6 py-2.5 rounded-lg text-sm font-bold shadow transition flex items-center justify-center gap-2">
-            <i class="fa-solid fa-play"></i> Proses &amp; Update Data
-          </button>
+          <div id="batchCards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
         </div>
       </div>
-    </details>
+
+      <!-- Tahap 2: Multi-File CSV Status -->
+      <div class="border border-dashed border-emerald-300 p-4 rounded-lg bg-emerald-50/40">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <label class="block text-sm font-bold text-slate-800 mb-0.5">Tahap 2: Upload Data Update Status Facility (.csv)</label>
+            <p class="text-xs text-slate-500">Pilih <b>beberapa file CSV sekaligus</b> (pemisah koma <code>,</code>, struktur sama, ukuran file tidak dibatasi aplikasi).</p>
+            <p id="statusFileCount" class="text-xs text-emerald-700 font-semibold mt-1 hidden"></p>
+          </div>
+          <input type="file" id="fileStatus" accept=".csv,text/csv" multiple onchange="checkFiles()" class="block text-sm text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-emerald-600 file:text-white hover:file:bg-emerald-700 cursor-pointer">
+        </div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-slate-100">
+        <div id="uploadMessage" class="text-sm font-medium hidden"></div>
+        <button id="btnProcess" type="button" onclick="processAllFiles()" disabled class="w-full sm:w-auto ml-auto bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white px-6 py-2.5 rounded-lg text-sm font-bold shadow transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-play"></i> Proses &amp; Update Data
+        </button>
+      </div>
+    </section>
 
     <!-- Loading -->
     <div id="loading" class="text-center py-10 hidden">
@@ -737,7 +728,6 @@
     }
 
     function showMessage(msg, isError = false) {
-      document.getElementById('importPanel')?.setAttribute('open', '');
       const el = document.getElementById('uploadMessage');
       el.textContent = msg;
       el.className = `text-sm font-medium px-3 py-1.5 rounded-lg ${isError ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}`;

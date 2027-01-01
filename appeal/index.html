@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stuck vs Appeal</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="material.css">
+</head><body class="text-sm">
+<header class="p-4"><h1 class="text-lg font-bold">Stuck vs Appeal By EHA Tamalanrea DC</h1></header>
+<main class="p-4 space-y-4">
+  <section class="bg-white rounded-xl p-5">
+    <h3 class="text-base font-bold mb-3">Import / Update Data Appeal</h3>
+    <div id="inputs" class="grid md:grid-cols-3 gap-3"></div>
+    <button id="process" class="mt-4 bg-blue-600 text-white px-5 py-2">Proses Data</button>
+    <span id="msg" class="ml-3 text-xs" role="status">Memuat data…</span>
+  </section>
+  <div id="report" class="hidden space-y-4">
+    <div class="grid lg:grid-cols-2 gap-4">
+      <section class="bg-white rounded-xl p-5"><h3 class="font-bold mb-2">Rekap Resi by Status</h3><div id="resi" class="overflow-x-auto border rounded-lg"></div></section>
+      <section class="bg-white rounded-xl p-5"><h3 class="font-bold mb-2">Rekap Poin by Status</h3><div id="poin" class="overflow-x-auto border rounded-lg"></div></section>
+    </div>
+    <section class="bg-white rounded-xl p-5"><h3 class="font-bold mb-2">All Data</h3>
+      <input type="search" id="search" placeholder="Cari resi, status, atau keterangan" class="w-full md:w-80 px-3 py-2 mb-2 text-xs">
+      <div id="all" class="overflow-auto border rounded-lg max-h-[65vh]"></div>
+    </section>
+  </div>
+</main>
+<script>
+const TYPES = [['MCC', 'MCC Mass Receive'], ['Major', 'Major Issue'], ['FMS', 'FMS Issue']];
+const $ = id => document.getElementById(id);
+const key = v => String(v).trim().toUpperCase();
+const num = n => n.toLocaleString('id-ID');
+let items = [];
+TYPES.forEach(([id, label]) => {
+  $('inputs').insertAdjacentHTML('beforeend', `<label class="block"><span class="block font-bold mb-1">${label}</span><input type="file" id="f${id}" accept=".xlsx,.xls"></label>`);
+});
+
+async function api(action, body) {
+  const url = (window.parent.EHA_URLS || {}).stuck, token = sessionStorage.getItem('token48');
+  if (!url || !token) throw new Error('Buka halaman ini lewat Dashboard dan login dulu.');
+  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ action, user: sessionStorage.getItem('user') || '', token, ...body }) });
+  const out = await res.json();
+  if (!out.ok) throw new Error(out.error);
+  return out.data;
+}
+async function readAppeal(file, type) {
+  const wb = XLSX.read(await file.arrayBuffer());
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '', raw: false });
+  const head = (rows[0] || []).map(h => String(h).trim().toLowerCase());
+  const id = head.indexOf('spx id'), status = head.indexOf('status');
+  if (id < 0 || status < 0) throw new Error(`Kolom "SPX ID" / "Status" tidak ada di ${file.name}`);
+  return rows.slice(1).filter(r => key(r[id])).map(r => [key(r[id]), type, String(r[status]).trim()]);
+}
+function table(el, head, rows, boldLast) {
+  const t = document.createElement('table');
+  t.className = 'w-full text-xs whitespace-nowrap';
+  const add = (parent, cells, tag) => {
+    const tr = parent.insertRow();
+    cells.forEach(c => {
+      const td = document.createElement(tag);
+      td.className = 'px-3 py-2 ' + (typeof c === 'number' ? 'text-right' : 'text-left');
+      td.textContent = typeof c === 'number' ? num(c) : c;
+      tr.appendChild(td);
+    });
+    return tr;
+  };
+  const th = t.createTHead(); th.className = 'bg-slate-800';
+  add(th, head, 'th');
+  const body = t.createTBody();
+  rows.forEach((r, i) => { const tr = add(body, r, 'td'); if (boldLast && i === rows.length - 1) tr.className = 'font-bold'; });
+  el.replaceChildren(t);
+}
+function recap(el, unit, value) {
+  const map = new Map();
+  items.forEach(x => {
+    const v = map.get(x.status) || [0, 0];
+    v[x.appeal ? 0 : 1] += value(x);
+    map.set(x.status, v);
+  });
+  const rows = [...map].map(([s, [a, n]]) => [s, a, n, a + n]).sort((a, b) => b[3] - a[3]);
+  rows.push(['Grand Total', ...[1, 2, 3].map(i => rows.reduce((t, r) => t + r[i], 0))]);
+  table(el, ['Status', `Total ${unit} Appeal`, `Total ${unit} Not Appeal`, `Total ${unit}`], rows, true);
+}
+function renderAll() {
+  const q = $('search').value.toLowerCase();
+  table($('all'), ['Grass Date', 'Shipment ID', 'Late Status', 'New Status', 'Points', 'Ket'],
+    items.map(x => [x.grassDate || '-', x.id, x.lastStatus || '-', x.status, x.points || 0, x.ket])
+      .filter(r => r.join(' ').toLowerCase().includes(q)));
+}
+async function load() {
+  const [stuck, appeals] = await Promise.all([api('getBacklogData'), api('getAppeal')]);
+  if (!stuck.details) { $('msg').textContent = stuck.message || 'Data Stuck >48 Hours belum ada.'; return; }
+  const map = new Map();
+  appeals.forEach(([id, type, status]) => {
+    const label = (TYPES.find(t => t[0] === type) || [type, type])[1];
+    const set = map.get(key(id)) || new Set();
+    set.add(`${label} (${status})`);
+    map.set(key(id), set);
+  });
+  items = stuck.details.map(x => {
+    const found = map.get(key(x.id));
+    return { ...x, appeal: !!found, ket: found ? 'Appeal: ' + [...found].join(', ') : 'Not Appeal' };
+  });
+  if (!appeals.length) { $('msg').textContent = 'Belum ada data appeal. Unggah file lalu klik Proses Data.'; return; }
+  recap($('resi'), 'Resi', () => 1);
+  recap($('poin'), 'Poin', x => x.points || 0);
+  renderAll();
+  $('report').classList.remove('hidden');
+  $('msg').textContent = `${num(items.filter(x => x.appeal).length)} dari ${num(items.length)} resi stuck sudah appeal.`;
+}
+$('process').onclick = async () => {
+  const picked = TYPES.filter(([id]) => $('f' + id).files[0]);
+  if (!picked.length) { $('msg').textContent = 'Pilih minimal satu file.'; return; }
+  $('process').disabled = true;
+  $('msg').textContent = 'Memproses…';
+  try {
+    const rows = (await Promise.all(picked.map(([id]) => readAppeal($('f' + id).files[0], id)))).flat();
+    await api('saveAppeal', { types: picked.map(p => p[0]), rows });
+    await load();
+  } catch (e) { $('msg').textContent = 'Gagal: ' + e.message; }
+  $('process').disabled = false;
+};
+$('search').oninput = renderAll;
+load().catch(e => { $('msg').textContent = 'Gagal: ' + e.message; });
+</script></body></html>
