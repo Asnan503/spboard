@@ -12,6 +12,12 @@
   <link rel="stylesheet" href="material.css">
   <script src="config.js"></script>
   <script src="api.js"></script>
+  <style>
+    details.panel-import > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; }
+    details.panel-import > summary::-webkit-details-marker { display: none; }
+    details.panel-import[open] .chev { transform: rotate(180deg); }
+    details.panel-import[open] > summary { margin-bottom: 1.25rem; }
+  </style>
 </head>
 <body class="bg-slate-100 text-slate-800 font-sans">
 
@@ -31,10 +37,12 @@
   <main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
 
     <!-- Panel Import -->
-    <section class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-5">
-      <h2 class="text-base font-bold text-slate-800 flex items-center">
-        <i class="fa-solid fa-file-import text-emerald-600 mr-2 text-lg"></i>Import / Update Data
-      </h2>
+    <details class="panel-import bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+      <summary>
+        <h2 class="text-base font-bold text-slate-800 flex items-center"><i class="fa-solid fa-file-import text-emerald-600 mr-2 text-lg"></i>Import / Update Data</h2>
+        <i class="chev fa-solid fa-chevron-down text-slate-500"></i>
+      </summary>
+      <div class="space-y-5">
 
       <!-- Tahap 1: Master Excel + Generator Batch -->
       <div class="border border-dashed border-blue-300 p-4 rounded-lg bg-blue-50/40">
@@ -70,12 +78,13 @@
       </div>
 
       <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-slate-100">
-        <div id="uploadMessage" class="text-sm font-medium hidden"></div>
         <button id="btnProcess" type="button" onclick="processAllFiles()" disabled class="w-full sm:w-auto ml-auto bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white px-6 py-2.5 rounded-lg text-sm font-bold shadow transition flex items-center justify-center gap-2">
           <i class="fa-solid fa-play"></i> Proses &amp; Update Data
         </button>
       </div>
-    </section>
+    </div>
+    </details>
+    <div id="uploadMessage" class="text-sm font-medium hidden"></div>
 
     <!-- Loading -->
     <div id="loading" class="text-center py-10 hidden">

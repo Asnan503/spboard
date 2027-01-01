@@ -65,3 +65,26 @@ thead,thead tr,thead th{color:var(--ink)!important}
 input[type=file]{font-size:14px;color:var(--muted);cursor:pointer}
 input[type=file]::file-selector-button{margin-right:16px;padding:8px 16px;border:0!important;border-radius:999px!important;background:#0B57D0!important;color:#fff!important;font:500 12px var(--font);cursor:pointer}
 input[type=file]:hover::file-selector-button{background:#0842A0!important}
+
+/* ===== Pastel penuh: berlaku sama untuk MM, Stuck, dan Stuck vs Appeal ===== */
+:root{--blue-2:#A8C7FA;--green-2:#A8DAB5;--purple:#EBDDFA;--on-purple:#2E1152}
+
+/* Panel import lipat tampil sebagai kartu */
+main details.panel-import{background:var(--surface)!important;border:0!important;border-radius:16px!important;box-shadow:var(--lift)!important}
+
+/* Tombol pastel */
+#btnProcess,main button.bg-blue-600{background:var(--blue-2)!important;color:var(--on-blue)!important}
+main button.bg-emerald-600{background:var(--green-2)!important;color:var(--on-green)!important}
+main button.bg-indigo-600{background:var(--purple)!important;color:var(--on-purple)!important}
+main button.bg-slate-700{background:var(--blue)!important;color:var(--on-blue)!important}
+main button:disabled,#btnProcess:disabled{background:#E3E3E3!important;color:#747775!important}
+input[type=file]::file-selector-button{background:var(--blue)!important;color:var(--on-blue)!important}
+input[type=file]:hover::file-selector-button{background:var(--blue-2)!important}
+
+/* Header tabel dan baris total */
+thead .bg-blue-600,tfoot .bg-blue-600,thead .bg-slate-700,tfoot .bg-slate-700{background-color:var(--blue)!important}
+thead .bg-emerald-700,tfoot .bg-emerald-700{background-color:var(--green)!important}
+thead *,tfoot .text-white{color:var(--ink)!important}
+
+/* Area gulir tabel All Data */
+#all{border-color:var(--line)!important;border-radius:12px!important}

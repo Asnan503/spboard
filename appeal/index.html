@@ -4,25 +4,81 @@
 <title>Stuck vs Appeal</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&family=Roboto:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="material.css">
-</head><body class="text-sm">
-<header class="p-4"><h1 class="text-lg font-bold">Stuck vs Appeal By EHA Tamalanrea DC</h1></header>
-<main class="p-4 space-y-4">
-  <section class="bg-white rounded-xl p-5">
-    <h3 class="text-base font-bold mb-3">Import / Update Data Appeal</h3>
-    <div id="inputs" class="grid md:grid-cols-3 gap-3"></div>
-    <button id="process" class="mt-4 bg-blue-600 text-white px-5 py-2">Proses Data</button>
-    <span id="msg" class="ml-3 text-xs" role="status">Memuat data…</span>
-  </section>
-  <div id="report" class="hidden space-y-4">
-    <div class="grid lg:grid-cols-2 gap-4">
-      <section class="bg-white rounded-xl p-5"><h3 class="font-bold mb-2">Rekap Resi by Status</h3><div id="resi" class="overflow-x-auto border rounded-lg"></div></section>
-      <section class="bg-white rounded-xl p-5"><h3 class="font-bold mb-2">Rekap Poin by Status</h3><div id="poin" class="overflow-x-auto border rounded-lg"></div></section>
+  <style>
+    details.panel-import > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; }
+    details.panel-import > summary::-webkit-details-marker { display: none; }
+    details.panel-import[open] .chev { transform: rotate(180deg); }
+    details.panel-import[open] > summary { margin-bottom: 1.25rem; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans">
+<header class="bg-slate-900 text-white shadow-md">
+  <div class="max-w-7xl mx-auto px-4 py-4 flex justify-between items-center">
+    <div>
+      <h1 class="text-xl font-bold"><i class="fa-solid fa-boxes-stacked mr-2 text-blue-400"></i>Stuck vs Appeal By EHA Tamalanrea DC</h1>
+      <p class="text-xs text-slate-300">Rekap resi &amp; poin stuck berdasarkan status appeal</p>
     </div>
-    <section class="bg-white rounded-xl p-5"><h3 class="font-bold mb-2">All Data</h3>
-      <input type="search" id="search" placeholder="Cari resi, status, atau keterangan" class="w-full md:w-80 px-3 py-2 mb-2 text-xs">
-      <div id="all" class="overflow-auto border rounded-lg max-h-[65vh]"></div>
+    <button type="button" id="refresh" class="bg-slate-700 hover:bg-slate-600 px-4 py-2 rounded text-sm font-semibold transition"><i class="fa-solid fa-rotate mr-1"></i> Refresh Report</button>
+  </div>
+</header>
+<main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+  <details class="panel-import bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+      <summary>
+        <h2 class="text-base font-bold text-slate-800 flex items-center"><i class="fa-solid fa-file-import text-emerald-600 mr-2 text-lg"></i>Import / Update Data Appeal</h2>
+        <i class="chev fa-solid fa-chevron-down text-slate-500"></i>
+      </summary>
+      <div class="space-y-5">
+        <div id="inputs" class="grid md:grid-cols-3 gap-3"></div>
+        <div class="flex justify-end pt-3 border-t border-slate-100">
+          <button type="button" id="process" class="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 text-white px-6 py-2.5 rounded-lg text-sm font-bold shadow transition"><i class="fa-solid fa-play mr-2"></i>Proses &amp; Update Data</button>
+        </div>
+      </div>
+    </details>
+  <div id="msg" class="text-sm font-medium" role="status">Memuat data…</div>
+  <div id="report" class="hidden space-y-6">
+    <div class="grid lg:grid-cols-2 gap-4">
+      <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5"><h3 class="text-base font-bold text-slate-800 mb-3">Rekap Resi by Status</h3><div id="resi" class="overflow-x-auto border rounded-lg"></div></section>
+      <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5"><h3 class="text-base font-bold text-slate-800 mb-3">Rekap Poin by Status</h3><div id="poin" class="overflow-x-auto border rounded-lg"></div></section>
+    </div>
+    <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5"><h3 class="text-base font-bold text-slate-800 mb-3">All Data</h3>
+      <div class="flex flex-wrap gap-2 items-center mb-3">
+        <div class="relative detail-filter" id="fDate" data-all="Semua Grass Date">
+          <button type="button" data-toggle class="border border-slate-300 bg-white hover:bg-slate-50 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 flex items-center gap-2"><i class="fa-solid fa-filter text-blue-600"></i><span class="filter-label">Semua Grass Date</span><i class="fa-solid fa-chevron-down text-[10px]"></i></button>
+          <div class="filter-menu hidden absolute left-0 mt-1.5 w-64 bg-white border border-slate-200 rounded-xl shadow-lg z-30 p-2">
+            <div class="flex justify-between items-center px-2 py-1 border-b border-slate-100 mb-1 text-[11px]">
+              <button type="button" data-all-check="1" class="text-blue-600 font-semibold hover:underline">Pilih Semua</button>
+              <button type="button" data-all-check="0" class="text-slate-500 hover:underline">Kosongkan</button>
+            </div>
+            <div class="filter-list max-h-60 overflow-y-auto space-y-1 text-xs"></div>
+          </div>
+        </div>
+        <div class="relative detail-filter" id="fStatus" data-all="Semua New Status">
+          <button type="button" data-toggle class="border border-slate-300 bg-white hover:bg-slate-50 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 flex items-center gap-2"><i class="fa-solid fa-filter text-blue-600"></i><span class="filter-label">Semua New Status</span><i class="fa-solid fa-chevron-down text-[10px]"></i></button>
+          <div class="filter-menu hidden absolute left-0 mt-1.5 w-64 bg-white border border-slate-200 rounded-xl shadow-lg z-30 p-2">
+            <div class="flex justify-between items-center px-2 py-1 border-b border-slate-100 mb-1 text-[11px]">
+              <button type="button" data-all-check="1" class="text-blue-600 font-semibold hover:underline">Pilih Semua</button>
+              <button type="button" data-all-check="0" class="text-slate-500 hover:underline">Kosongkan</button>
+            </div>
+            <div class="filter-list max-h-60 overflow-y-auto space-y-1 text-xs"></div>
+          </div>
+        </div>
+        <div class="relative detail-filter" id="fKet" data-all="Semua Ket">
+          <button type="button" data-toggle class="border border-slate-300 bg-white hover:bg-slate-50 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 flex items-center gap-2"><i class="fa-solid fa-filter text-blue-600"></i><span class="filter-label">Semua Ket</span><i class="fa-solid fa-chevron-down text-[10px]"></i></button>
+          <div class="filter-menu hidden absolute left-0 mt-1.5 w-64 bg-white border border-slate-200 rounded-xl shadow-lg z-30 p-2">
+            <div class="flex justify-between items-center px-2 py-1 border-b border-slate-100 mb-1 text-[11px]">
+              <button type="button" data-all-check="1" class="text-blue-600 font-semibold hover:underline">Pilih Semua</button>
+              <button type="button" data-all-check="0" class="text-slate-500 hover:underline">Kosongkan</button>
+            </div>
+            <div class="filter-list max-h-60 overflow-y-auto space-y-1 text-xs"></div>
+          </div>
+        </div>
+        <input type="search" id="search" placeholder="Cari resi, status, atau keterangan" class="border border-slate-300 rounded-lg px-3 py-1.5 text-xs w-full sm:w-64">
+        <button type="button" id="csv" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition"><i class="fa-solid fa-download"></i> Download CSV</button>
+      </div>
+      <div id="all" class="overflow-auto border border-slate-200 rounded-lg min-h-[18rem] max-h-[65vh]"></div>
     </section>
   </div>
 </main>
@@ -33,7 +89,7 @@ const key = v => String(v).trim().toUpperCase();
 const num = n => n.toLocaleString('id-ID');
 let items = [];
 TYPES.forEach(([id, label]) => {
-  $('inputs').insertAdjacentHTML('beforeend', `<label class="block"><span class="block font-bold mb-1">${label}</span><input type="file" id="f${id}" accept=".xlsx,.xls"></label>`);
+  $('inputs').insertAdjacentHTML('beforeend', `<label class="block"><span class="block font-bold mb-1">${label}</span><input type="file" id="f${id}" accept=".xlsx,.xls" class="block w-full text-sm text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-blue-600 file:text-white cursor-pointer"></label>`);
 });
 
 async function api(action, body) {
@@ -66,8 +122,8 @@ function table(el, head, rows, boldLast) {
     });
     return tr;
   };
-  const th = t.createTHead(); th.className = 'bg-slate-800';
-  add(th, head, 'th');
+  const th = t.createTHead(), detail = el.id === 'all'; th.className = detail ? 'sticky top-0 z-10' : 'bg-slate-800 text-white';
+  [...add(th, head, 'th').cells].forEach((c, i) => c.className += ' font-bold' + (detail ? (i ? ' bg-amber-500 text-slate-900' : ' bg-red-800 text-white') : ''));
   const body = t.createTBody();
   rows.forEach((r, i) => { const tr = add(body, r, 'td'); if (boldLast && i === rows.length - 1) tr.className = 'font-bold'; });
   el.replaceChildren(t);
@@ -83,12 +139,57 @@ function recap(el, unit, value) {
   rows.push(['Grand Total', ...[1, 2, 3].map(i => rows.reduce((t, r) => t + r[i], 0))]);
   table(el, ['Status', `Total ${unit} Appeal`, `Total ${unit} Not Appeal`, `Total ${unit}`], rows, true);
 }
+const COLS = ['Grass Date', 'Shipment ID', 'Late Status', 'New Status', 'Points', 'Ket'];
+const FILTERS = [['fDate', 0], ['fStatus', 3], ['fKet', 5]]; // [id filter, indeks kolom]
+const toRow = x => [x.grassDate || '-', x.id, x.lastStatus || '-', x.status, x.points || 0, x.ket];
+let filtered = [];
+function fillFilters() {
+  FILTERS.forEach(([id, col]) => {
+    const list = document.querySelector(`#${id} .filter-list`);
+    const off = new Set([...list.querySelectorAll('input:not(:checked)')].map(i => i.value));
+    const values = [...new Set(items.map(x => String(toRow(x)[col])))].sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
+    list.replaceChildren(...values.map(v => {
+      const label = document.createElement('label');
+      label.className = 'flex items-center gap-2 px-2 py-1 rounded hover:bg-slate-50 cursor-pointer';
+      const input = Object.assign(document.createElement('input'), { type: 'checkbox', value: v, checked: !off.has(v), onchange: renderAll });
+      const text = document.createElement('span');
+      text.textContent = v;
+      label.append(input, text);
+      return label;
+    }));
+  });
+}
+function checkedValues(id) {
+  const box = $(id);
+  const all = box.querySelectorAll('input');
+  const values = new Set([...all].filter(i => i.checked).map(i => i.value));
+  box.querySelector('.filter-label').textContent = values.size === all.length ? box.dataset.all : `${values.size} dipilih`;
+  return values;
+}
 function renderAll() {
   const q = $('search').value.toLowerCase();
-  table($('all'), ['Grass Date', 'Shipment ID', 'Late Status', 'New Status', 'Points', 'Ket'],
-    items.map(x => [x.grassDate || '-', x.id, x.lastStatus || '-', x.status, x.points || 0, x.ket])
-      .filter(r => r.join(' ').toLowerCase().includes(q)));
+  const picked = FILTERS.map(([id, col]) => [col, checkedValues(id)]);
+  filtered = items.map(toRow).filter(r => picked.every(([col, set]) => set.has(String(r[col]))) && r.join(' ').toLowerCase().includes(q));
+  table($('all'), COLS, filtered);
 }
+function downloadCSV() {
+  if (!filtered.length) { $('msg').textContent = 'Tidak ada data hasil filter untuk diunduh.'; return; }
+  const cell = v => `"${String(v).replace(/"/g, '""')}"`;
+  const lines = [COLS, ...filtered].map(r => r.map(cell).join(','));
+  const url = URL.createObjectURL(new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: `stuck_vs_appeal_${new Date().toISOString().slice(0, 10)}.csv` });
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+}
+document.addEventListener('click', e => {
+  document.querySelectorAll('.detail-filter').forEach(f => {
+    const menu = f.querySelector('.filter-menu');
+    if (!f.contains(e.target)) return menu.classList.add('hidden');
+    if (e.target.closest('[data-toggle]')) menu.classList.toggle('hidden');
+    const all = e.target.closest('[data-all-check]');
+    if (all) { f.querySelectorAll('input').forEach(i => { i.checked = all.dataset.allCheck === '1'; }); renderAll(); }
+  });
+});
 async function load() {
   const [stuck, appeals] = await Promise.all([api('getBacklogData'), api('getAppeal')]);
   if (!stuck.details) { $('msg').textContent = stuck.message || 'Data Stuck >48 Hours belum ada.'; return; }
@@ -106,6 +207,7 @@ async function load() {
   if (!appeals.length) { $('msg').textContent = 'Belum ada data appeal. Unggah file lalu klik Proses Data.'; return; }
   recap($('resi'), 'Resi', () => 1);
   recap($('poin'), 'Poin', x => x.points || 0);
+  fillFilters();
   renderAll();
   $('report').classList.remove('hidden');
   $('msg').textContent = `${num(items.filter(x => x.appeal).length)} dari ${num(items.length)} resi stuck sudah appeal.`;
@@ -123,5 +225,7 @@ $('process').onclick = async () => {
   $('process').disabled = false;
 };
 $('search').oninput = renderAll;
+$('csv').onclick = downloadCSV;
+$('refresh').onclick = () => load().catch(e => { $('msg').textContent = 'Gagal: ' + e.message; });
 load().catch(e => { $('msg').textContent = 'Gagal: ' + e.message; });
 </script></body></html>
