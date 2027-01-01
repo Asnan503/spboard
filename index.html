@@ -153,6 +153,28 @@ th{background:#D3E3FD}td:first-child,th:first-child{text-align:left}tr.total td{
 .grid .kpi{padding:6px 16px;margin:0 8px 8px 0;font-size:12px}.grid .kpi b{font-size:22px}
 .nums{display:flex;flex-wrap:wrap}.chart{position:relative;flex:1;min-height:0}
 @media(max-width:900px){#home{height:auto}.grid{grid-template-columns:1fr}.grid .card{height:420px}}
+
+/* Panel Stuck vs Appeal */
+#home{height:auto;min-height:100%}
+.grid{flex:none;height:480px}
+#appealCard{margin:0;padding:14px;flex:none}
+#appealCard h2{font-size:15px;margin:0 0 10px}
+.ap{display:grid;grid-template-columns:repeat(2,minmax(130px,1fr)) minmax(280px,2fr);gap:14px;align-items:stretch}
+.ap-col{display:flex;flex-direction:column;align-items:center;gap:8px;border-radius:12px;padding:12px;background:#F8FAFD;text-align:center;font-size:12px}
+.ring{width:112px;height:112px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--c) calc(var(--p)*1%),#E9ECEF 0)}
+.ring span{width:82px;height:82px;border-radius:50%;background:#fff;display:grid;place-content:center;font-size:20px;font-weight:700}
+.ring small{display:block;font-size:10px;font-weight:400;color:#444746}
+.ap-nums{display:flex;gap:6px;width:100%}
+.ap-nums div{flex:1;border-radius:10px;padding:6px;background:#D3E3FD}
+.ap-nums div+div{background:#CEEAD6}
+.ap-nums b{display:block;font-size:20px}
+.ap-list{font-size:12px;min-width:0}
+.ap-row{display:grid;grid-template-columns:minmax(90px,1fr) 2fr auto;gap:8px;align-items:center;margin-top:7px}
+.ap-row span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ap-bar{height:12px;border-radius:99px;background:#F6AEA9;overflow:hidden}
+.ap-bar i{display:block;height:100%;background:#A8DAB5}
+@media(max-width:900px){.grid{height:auto}.ap{grid-template-columns:1fr 1fr}.ap-list{grid-column:1/-1}}
+@media(max-width:480px){.ap{grid-template-columns:1fr}}
 </style><script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script></head><body>
 <div id="login"><form class="card" id="form">
   <h2>Dashboard EHA processing Tamalanrea DC</h2>
@@ -196,7 +218,8 @@ th{background:#D3E3FD}td:first-child,th:first-child{text-align:left}tr.total td{
   <main id="main">
     <div id="home">
       <p><button id="reload">Muat ulang data</button> <span id="time"></span></p>
-      <div class="grid">
+      <section class="card" id="appealCard"><h2>Stuck vs Appeal</h2><div id="appeal">Memuat…</div></section>
+<div class="grid">
         <section class="card"><h2>Backlog MM per Aging</h2><div id="mm">Memuat…</div></section>
         <section class="card"><h2>Stuck &gt;48 Hours per Status</h2><div id="stuck">Memuat…</div></section>
       </div>
@@ -273,9 +296,9 @@ const num = n => Number(n || 0).toLocaleString('id-ID');
 // Toggle expand/collapse sidebar
 $('toggleNav').onclick = () => $('sidebar').classList.toggle('collapsed');
 
-async function get(app, user, token) {
+async function get(app, user, token, action = 'getBacklogData') {
   const res = await fetch(EHA_URLS[app], { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ action: 'getBacklogData', user, token }) });
+    body: JSON.stringify({ action, user, token }) });
   const out = await res.json();
   if (!out.ok) throw new Error(out.error === 'TOKEN_SALAH' ? 'Username atau kata sandi salah.' : out.error);
   return out.data;
@@ -338,6 +361,54 @@ function showStuck(d) {
       plugins: { legend: { position: 'bottom' } } },
     plugins: [values] });
 }
+// cincin persentase + angka total dan appeal
+function ringCol(title, total, done, color) {
+const pct = total ? done / total * 100 : 0;
+const col = el('div', undefined, 'ap-col'), ring = el('div', undefined, 'ring'), mid = el('span', pct.toFixed(1) + '%');
+ring.style.cssText = `--p:${pct};--c:${color}`;
+mid.appendChild(el('small', 'sudah appeal'));
+ring.appendChild(mid);
+const nums = el('div', undefined, 'ap-nums');
+[[`Total ${title} stuck`, total], [`Total ${title} appeal`, done]].forEach(([label, v]) => {
+const box = el('div', label); box.appendChild(el('b', num(v))); nums.appendChild(box);
+});
+col.append(ring, nums);
+return col;
+}
+function showAppeal(stuck, appeals) {
+if (!stuck.details) { $('appeal').textContent = stuck.message || 'Data stuck belum ada.'; return; }
+const key = v => String(v).trim().toUpperCase();
+const ids = new Set(appeals.map(a => key(a[0])));
+const t = { resi: 0, poin: 0, aResi: 0, aPoin: 0 }, map = {};
+stuck.details.forEach(x => {
+const p = Number(x.points) || 0, hit = ids.has(key(x.id));
+const v = map[x.status] || (map[x.status] = [0, 0]);
+t.resi++; t.poin += p; v[0]++;
+if (hit) { t.aResi++; t.aPoin += p; v[1]++; }
+});
+// 5 status dengan resi belum appeal terbanyak
+const list = el('div', undefined, 'ap-list');
+list.appendChild(el('b', 'Prioritas: status dengan resi belum appeal terbanyak'));
+list.appendChild(el('div', 'Hijau sudah appeal, merah belum appeal'));
+Object.entries(map).filter(([, v]) => v[0] > v[1]).sort((a, b) => (b[1][0] - b[1][1]) - (a[1][0] - a[1][1])).slice(0, 5)
+.forEach(([status, [total, done]]) => {
+const row = el('div', undefined, 'ap-row'), bar = el('div', undefined, 'ap-bar'), fill = el('i');
+const name = el('span', status); name.title = status;
+fill.style.width = (done / total * 100) + '%';
+bar.appendChild(fill);
+row.append(name, bar, el('span', `${num(total - done)} belum`));
+list.appendChild(row);
+});
+if (t.resi && t.resi === t.aResi) list.appendChild(el('div', 'Semua resi stuck sudah appeal.'));
+const wrap = el('div', undefined, 'ap');
+wrap.append(ringCol('resi', t.resi, t.aResi, '#7CACF8'), ringCol('poin', t.poin, t.aPoin, '#6DC287'), list);
+$('appeal').replaceChildren(wrap);
+}
+async function loadAppeal(stuckResult, user, token) {
+if (stuckResult.status === 'rejected') { $('appeal').textContent = 'Gagal memuat: ' + stuckResult.reason.message; return; }
+try { showAppeal(stuckResult.value, await get('stuck', user, token, 'getAppeal')); }
+catch (e) { $('appeal').textContent = 'Gagal memuat: ' + e.message; }
+}
 // kedua aplikasi dimuat terpisah, kegagalan satu tidak menghentikan yang lain
 async function load(user, token) {
   const results = await Promise.allSettled([get('mm', user, token), get('stuck', user, token)]);
@@ -347,7 +418,8 @@ async function load(user, token) {
     if (r.status === 'fulfilled') { sessionStorage.setItem('user', user); sessionStorage.setItem(key, token); show(r.value); }
     else $(app).textContent = 'Gagal memuat: ' + r.reason.message;
   });
-  $('time').textContent = 'Diperbarui ' + new Date().toLocaleTimeString('id-ID');
+  await loadAppeal(results[1], user, token);
+$('time').textContent = 'Diperbarui ' + new Date().toLocaleTimeString('id-ID');
   $('login').hidden = true; $('app').hidden = false;
 }
 async function start(user, token) {
